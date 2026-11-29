@@ -102,7 +102,8 @@ def test_default_steps_have_one_file_per_module():
 
 
 def test_default_steps_are_noop_until_modules_are_plugged_in(sesje, skan):
-    status, skan_id = skan(domyslne_kroki())
+    # Fokus jest już podpięty (osoba 4, F8) – sprawdza go tests/backend/test_krok_fokus*.py.
+    status, skan_id = skan(domyslne_kroki(), {"pomin_kroki": ["fokus"]})
     assert status == StatusSkanu.ZAKONCZONY
     with sesje() as sesja:
         s = sesja.get(Skan, skan_id)

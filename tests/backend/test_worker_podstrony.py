@@ -51,8 +51,11 @@ def _skan(sesje, parametry) -> int:
 
 
 def _wykonaj(sesje, ustawienia, strony, skan_id, **kw):
+    from audytor.worker.kroki import Kroki
     from audytor.worker.zadania import wykonaj_skan
 
+    # Tu sprawdzamy listę podstron i tempo – bez kroków modułów (fokus otwiera stronę na nowo i doliczałby pauzę).
+    kw.setdefault("kroki", Kroki())
     pauzy = []
     status = wykonaj_skan(sesje, skan_id, ustawienia, renderer=strony["renderer"], spij=pauzy.append, **kw)
     return status, pauzy

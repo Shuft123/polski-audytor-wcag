@@ -1,4 +1,4 @@
-# AI: analiza wizyjna i fokus – sprint 1
+# AI: analiza wizyjna i fokus – sprinty 1–2
 
 Notatka ze sprintu 1. Osoba 4: Miłosz Michalski. Funkcjonalności: F8 (test fokusu), przygotowanie pod F13 (kontrast na obrazach) i pod `obraz_opis` w F9.
 
@@ -169,7 +169,64 @@ Modele wizyjne źle podają liczby (np. współczynnik kontrastu), za to dobrze 
 
 Funkcje `kontrast()` i `luminancja()` z `audytor.fokus.pomiar` wykorzystamy także tutaj.
 
+## 4. Sprint 2: test fokusu w przebiegu skanu (F8)
+
+Krok workera `src/audytor/worker/kroki/fokus.py` (punkt podpięcia z PR #25). Po axe-core strona startowa
+jest otwierana na nowo we wspólnej przeglądarce skanu (ten sam limit tempa i robots.txt) i przechodzona Tabem.
+
+| Co | Jak |
+|---|---|
+| Które podstrony | tylko startowa – menu i stopka powtarzają się na podstronach, a Tab trwa ok. 1 s na element |
+| Limit kroków | `parametry["fokus_max_krokow"]` w `POST /skany` (domyślnie 40, maks. 200), przycinany do czasu, który został ze skanu: `(pozostało − 20 s) / 1 s`; mniej niż 5 kroków – krok pomijany z ostrzeżeniem |
+| Wyłączenie | `"parametry": {"pomin_kroki": ["fokus"]}` |
+| Baza | tabela `wynik_fokusu` (kroki, podsumowanie, limit, mapa) + problemy w tabeli `problem` (źródło `heurystyka`) |
+| Pliki (folder podstrony) | `mapa-fokusu.jpg` – kolejność Tab, kolor = werdykt; `fokus/NN_porownanie.png` – tylko elementy z problemem (ścieżka w `kroki[].plik_porownania`) |
+| `wynik.json` | problemy fokusu są też w wyniku podstrony – raport i API czytają jedno źródło |
+
+Przykład:
+```bash
+curl -X POST localhost:8000/skany -H "Content-Type: application/json"      -d '{"url": "https://pb.edu.pl/", "parametry": {"fokus_max_krokow": 60}}'
+```
+
+Testy (bez internetu i modelu): `tests/backend/test_krok_fokus.py` (limit, pomijanie) i
+`tests/backend/test_krok_fokus_browser.py` (cały przebieg workera na lokalnej stronie: baza, pliki, `wynik.json`).
+
+## 5. Sprint 2: format opisu obrazu dla oceny altu (uzgodnienie osób 3 i 4)
+
+Moduł `src/audytor/wizja/` (model domyślny: Gemma 3 4B przez Ollamę, zmienne `AUDYTOR_WIZJA_*`).
+
+```python
+from audytor.wizja import KlientOpenAIWizja, opisz_obraz, zrzut_elementu
+
+png = zrzut_elementu(opened.page, obraz.selektor)          # wycinek <img> z żywej strony
+opis = opisz_obraz(png, KlientOpenAIWizja())                # None: obraz < 16 px albo model nie odpowiedział
+ocen_alt(obraz.alt, obraz.kontekst, obraz.src, obraz.w_linku,
+         obraz_opis=opis.do_promptu() if opis else None, ...)
+```
+
+| Pole `OpisObrazu` | Znaczenie |
+|---|---|
+| `opis` | 1–2 zdania po polsku: co obraz przedstawia; dla ikony – narysowany przedmiot |
+| `teksty` | napisy widoczne na obrazie, dosłownie (maks. 10) |
+| `do_promptu()` | tekst dla `obraz_opis`: `„<opis>. Tekst na obrazie: „…”.”` albo `„<opis>. Na obrazie nie ma tekstu.”` |
+
+Zasady:
+- **Nazwy własne z opisu są niepewne** (sprint 1: „Wiszków” zamiast „Wasilków”) – prompt zabrania zgadywania
+  nazw, których nie widać jako tekst, a ocena altu porównuje treść, nie nazwy.
+- **Prompt bez przykładowych odpowiedzi** – mały model je przepisuje (wniosek ze sprintu 1).
+- Brak opisu (`None`) nie blokuje oceny – `ocen_alt` działa wtedy jak w sprincie 1.
+- Kiedy wołać model wizyjny (koszt ~5 s na obraz): tylko dla obrazów, których reguły nie rozstrzygnęły
+  i które mają niepusty alt – decyzja w kroku `alt` (osoba 3), sprint 3.
+
+## 6. Sprint 2: Qwen2.5-VL 7B i model komercyjny
+
+WYNIKI_QWEN7B
+
+Model komercyjny i Qwen 7B na T4: notatnik [`notebooks/F8_modele_wizyjne_colab.ipynb`](../notebooks/F8_modele_wizyjne_colab.ipynb)
+(klucz API w Sekretach Colaba, nie w notatniku). Wyniku modelu komercyjnego jeszcze nie ma – wymaga klucza API.
+
 ## Do uzgodnienia
 - **Z osobą 2 (model danych, F7) – ustalone w sprincie 2:** test fokusu to `zrodlo: "heurystyka"` (porównanie pikseli, bez modelu AI) – patrz [kontrakt danych, sekcja 2.4](kontrakt-danych.md). Pełny wynik testu (kroki, podsumowanie, mapa fokusu) trafia do tabeli `wynik_fokusu` (migracja 0002, [model-danych.md](model-danych.md)), a problemy – do tabeli `problem`.
-- **Z osobą 3 (AI tekst, F9):** format `obraz_opis` – proponuję krótki opis po polsku (1–2 zdania) + lista tekstów widocznych na obrazie.
-- **Z osobą 6 (backend):** test fokusu trwa ok. 1 s na element – w przebiegu skanu powinien iść w workerze Celery, z limitem kroków.
+- **Z osobą 3 (AI tekst, F9) – ustalone w sprincie 2:** format `obraz_opis` – sekcja 5 (`OpisObrazu.do_promptu()`). Podpięcie opisu w kroku `alt` – sprint 3.
+- **Z osobą 6 (backend) – zrobione w sprincie 2:** test fokusu jest krokiem workera z limitem kroków (sekcja 4).
+- **Z osobą 6 (API):** mapa fokusu jest w JPEG (`mapa-fokusu.jpg`, mniejsza niż PNG przy stronach do 15 000 px) – w opisie endpointu `/mapa-fokusu` warto dopisać `image/jpeg`.
