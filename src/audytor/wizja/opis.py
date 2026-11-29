@@ -192,13 +192,36 @@ def opisz_obraz(obraz: Image.Image | bytes, klient: KlientWizji) -> OpisObrazu |
                       czas_s=round(time.monotonic() - start, 2))
 
 
+def _plik_obrazu(page: Any, element: Any) -> bytes | None:
+    """Oryginalny plik obrazu (`currentSrc`) pobrany w sesji przeglądarki. None, gdy się nie da albo
+    PIL go nie otworzy (np. SVG)."""
+    src = element.evaluate("e => e.currentSrc || e.src || ''")
+    if not src or src.startswith("data:image/svg"):
+        return None
+    odp = page.request.get(src, timeout=10_000)
+    if not odp.ok:
+        return None
+    dane = odp.body()
+    Image.open(io.BytesIO(dane)).verify()      # wyjątek = format nieobsługiwany (SVG, uszkodzony plik)
+    return dane
+
+
 def zrzut_elementu(page: Any, selektor: str) -> bytes | None:
-    """Zrzut jednego elementu z żywej strony Playwrighta (np. `<img>` do opisu). None, gdy go nie ma
-    albo jest niewidoczny."""
+    """Obraz elementu z żywej strony Playwrighta (np. `<img>` do opisu). None, gdy go nie ma albo jest niewidoczny.
+
+    Najpierw oryginalny plik obrazu – zrzut ekranu złapałby też to, co strona nakłada na obraz (menu na
+    zdjęciu w nagłówku, napisy HTML), a model wpisałby to do `teksty`. Zrzut ekranu elementu – gdy pliku nie da
+    się pobrać albo odczytać (SVG, obraz z CSS).
+    """
     try:
         element = page.query_selector(selektor)
         if element is None or not element.is_visible():
             return None
+        try:
+            if (plik := _plik_obrazu(page, element)) is not None:
+                return plik
+        except Exception as exc:   # noqa: BLE001 – sieć, SVG, uszkodzony plik: zostaje zrzut ekranu
+            log.info("Nie udało się pobrać pliku obrazu %s: %s", selektor, exc)
         return element.screenshot(type="png", animations="disabled", timeout=5000)
     except Exception as exc:   # noqa: BLE001 – element zniknął, poza ekranem itd.
         log.info("Nie udało się zrobić zrzutu %s: %s", selektor, exc)

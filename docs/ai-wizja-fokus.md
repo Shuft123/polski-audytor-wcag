@@ -220,7 +220,32 @@ Zasady:
 
 ## 6. Sprint 2: Qwen2.5-VL 7B i model komercyjny
 
-WYNIKI_QWEN7B
+### Wyniki: Qwen2.5-VL 7B (29.11.2026, lokalnie)
+Szczegóły z oceną ręczną: [`docs/wyniki/wizja_qwen2.5vl_7b.csv`](wyniki/wizja_qwen2.5vl_7b.csv). Ten sam skrypt i prompty
+co w sprincie 1. Zestaw urósł o 5 nowych migawek ze sprintu 2 (deklaracje, formularze, galeria) – porównanie z modelami
+ze sprintu 1 liczymy na tych samych 10 zrzutach, nowe zrzuty osobno.
+
+Na RTX 2060 (6 GB) model nie mieści się w całości: Ollama dzieli go **43% CPU / 57% GPU** – i w tym trybie, inaczej
+niż Qwen 3B na samym GPU, odpowiada poprawnie (bez „@@@@”).
+
+| | Qwen2.5-VL 3B (CPU) | Gemma 3 4B (GPU) | **Qwen2.5-VL 7B (CPU+GPU)** |
+|---|---|---|---|
+| opis strony | 9/10 | 7/10 | **10/10** – bez przekręconych nazw (poprawnie „Wasilków”) |
+| tekst na obrazach | 0/10 | 8/10 | **7/10** – dokładniejszy odczyt, ale częściej pomija napisy (gov.pl) |
+| baner cookies (zgodny z meta) | 6/10 | 9/10 | **10/10**, nowe migawki 10/10 |
+| przycisk odrzucenia | – | poprawnie „brak” na wasilkow.pl | **błąd** – na wasilkow.pl „jest”, przyciski przepisane z promptu |
+| poprawny JSON | 20/30 | 30/30 | **30/30** (60/60 z nowymi) |
+| czas na zapytanie | ~65 s | 5,4 s | **8,9 s** (5–36 s; długie listy tekstów wolniej) |
+| pamięć | 2,8 GB RAM | 4,0 GB VRAM | 5,9 GB (część w RAM) |
+
+Wnioski:
+- **Qwen 7B jest najlepszy w opisie obrazu** – ważne dla `obraz_opis` (ocena altu), bo nie zmyśla nazw własnych.
+  Gemma zostaje domyślna dla szybkości (5 s vs 9 s); `AUDYTOR_WIZJA_MODEL=qwen2.5vl:7b` przełącza bez zmian w kodzie.
+  Na serwerze osoby 3 (RTX 3070, 8 GB) Qwen 7B zmieści się cały na GPU – do sprawdzenia przez Tailscale.
+- **Ocena czytelności nadal niespójna** także w 7B („czytelny: true” razem z „jasny tekst na jasnym tle”) –
+  potwierdza decyzję z sekcji 3: kontrast liczy kod.
+- **Przepisywanie przykładów z promptu** dotyczy też 7B (napisy przycisków) – prompt testu ze sprintu 1 zostaje bez
+  zmian dla porównywalności, ale w module `audytor.wizja` prompt jest już bez przykładowych odpowiedzi.
 
 Model komercyjny i Qwen 7B na T4: notatnik [`notebooks/F8_modele_wizyjne_colab.ipynb`](../notebooks/F8_modele_wizyjne_colab.ipynb)
 (klucz API w Sekretach Colaba, nie w notatniku). Wyniku modelu komercyjnego jeszcze nie ma – wymaga klucza API.
