@@ -228,3 +228,5 @@ demo-wyniki/
 # Wyniki lokalnych uruchomień (audytor-scan, test fokusu, model wizyjny) i lokalne bazy SQLite
 /wyniki/
 /*.db
+# wyniki komendy audytor-ai-alt (F9)
+wyniki-ai/

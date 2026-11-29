@@ -27,12 +27,16 @@ dev = [
     "httpx2>=2.0",                # TestClient FastAPI (starlette)
     "ruff>=0.6",
 ]
+ai = [
+    "openai>=1.40",               # klient API zgodnego z OpenAI (Ollama, PLGrid, model komercyjny) – F9, F16
+]
 
 [project.scripts]
 audytor-crawl = "audytor.crawler.cli:main"
 audytor-scan = "audytor.skan.cli:main"
 audytor-api = "audytor.api.__main__:main"
 audytor-fokus = "audytor.fokus.cli:main"
+audytor-ai-alt = "audytor.ai.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
