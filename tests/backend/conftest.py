@@ -55,3 +55,30 @@ def udawany_skan(monkeypatch, wynik_strony):
     monkeypatch.setattr(zadania, "skanuj_strone", skanuj)
     stan["renderer"] = lambda _ustawienia: nullcontext(None)
     return stan
+
+
+@pytest.fixture(autouse=True)
+def udawana_deklaracja(request, monkeypatch):
+    """Worker sprawdza deklarację przez sieć – w testach bez przeglądarki podmieniamy ją na gotowy wynik.
+
+    Testy z markerem `browser` (lokalny serwer HTTP) używają prawdziwego wyszukiwania.
+    """
+    stan = {"wywolania": [], "wyjatek": None}
+    if request.node.get_closest_marker("browser"):
+        return stan
+    from audytor.deklaracja.przebieg import waliduj_wynik  # noqa: F401 – moduł musi się importować
+    from audytor.worker import zadania
+
+    def sprawdz(url, **kw):
+        stan["wywolania"].append((url, kw))
+        if stan["wyjatek"] is not None:
+            raise stan["wyjatek"]
+        return {
+            "site_url": url, "found": True, "declaration_url": url + "deklaracja-dostepnosci", "method": "link",
+            "confidence": 0.95, "verified": True, "a11y_ids": ["a11y-wstep"], "missing_required_ids": [],
+            "candidates": [], "warnings": [], "status": "zweryfikowana",
+            "walidacja": {"ocena": "zgodna", "liczba_bledow": 0, "sprawdzenia": []},
+        }
+
+    monkeypatch.setattr(zadania, "sprawdz_deklaracje", sprawdz)
+    return stan

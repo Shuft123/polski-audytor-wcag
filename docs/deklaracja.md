@@ -1,7 +1,7 @@
 # Moduł deklaracji dostępności (`audytor.deklaracja`)
 
 Osoba odpowiedzialna: Maciej Klepacki (osoba 5) · zastępstwo: Łukasz Perkowski (osoba 6)
-Funkcjonalności: **F17** wykrycie deklaracji (gotowe w wersji 1), **F18** walidacja (sprint 3–4), **F19** zgodność z wynikami (sprint 8).
+Funkcjonalności: **F17** wykrycie deklaracji (gotowe, od sprintu 2 w przebiegu skanu), **F18** walidacja (wersja 1 – sprint 2: sekcje B i C checklisty; reszta – sprint 3–4), **F19** zgodność z wynikami (sprint 8).
 Wymogi prawne: [deklaracja-checklista.md](deklaracja-checklista.md).
 
 ## Jak działa wykrywanie (F17)
@@ -59,6 +59,94 @@ python -m audytor.deklaracja --urls-file tests/data/strony-testowe-deklaracja.cs
 python -m audytor.deklaracja https://www.mediaexpert.pl --render
 ```
 
+## Walidator v1 (F18, sprint 2)
+
+`audytor.deklaracja.walidacja.waliduj_deklaracje(html, url, dzis=None)` – bez sieci, na HTML strony deklaracji.
+Sprawdza sekcje **B** (identyfikatory `a11y-*`) i **C** (śródtytuły) z [checklisty](deklaracja-checklista.md) oraz **A3** (HTML, a nie PDF).
+
+| Kod | Co sprawdza | Wynik przy niespełnieniu |
+|---|---|---|
+| A3 | strona HTML, nie PDF/DOC (rozszerzenie adresu albo `%PDF-` na początku) | `blad`, reszta pominięta |
+| B1 `a11y-…` | obecność każdego identyfikatora z `wymagania.IDENTYFIKATORY` | obowiązkowy: `blad`; warunkowy: zależnie od warunku (niżej); opcjonalny: `nie_dotyczy` |
+| B2 | każdy identyfikator tylko raz | `blad` |
+| B3 `a11y-…` | `a11y-procedura`, `-aplikacje`, `-architektura`, `-komunikacja` na `<section>` | `blad` |
+| B4 | identyfikatory z warunków 2019/2020 (`a11y-osoba`, `a11y-deklaracja`, `a11y-audytor`) | `ostrzezenie` – „nieaktualna struktura” |
+| B5 | identyfikatory bez polskich znaków i wielkich liter | `blad` |
+| B6 | identyfikatory spoza warunków (np. `a11y-procedura-email` z CMS) | tylko `info` |
+| C1–C12 | śródtytuły z `wymagania.NAGLOWKI` w brzmieniu ze wzoru (po normalizacji wielkości liter, spacji i końcowego „:”) | wymagany: `blad` (z podpowiedzią podobnego nagłówka); zły poziom: `ostrzezenie` |
+| C13 | hierarchia: bez przeskoków poziomów (h2 → h4) w obrębie deklaracji | `blad` |
+
+Warunki (B1 i C):
+- `a11y-ocena` – wymagany, gdy w deklaracji pada „nadmierne koszty”,
+- `a11y-data-przeglad` – wymagany po 31 marca roku następującego po dacie sporządzenia (art. 11); data z `datetime`
+  albo z tekstu (`2020-09-01`, `01.09.2020`, `1 września 2020 r.`), a „dziś” – parametr `dzis` (w testach stała data),
+- `a11y-aplikacje` / C10 – wymagane, gdy deklaracja ma śródtytuł „Aplikacje mobilne” albo sekcję; inaczej `nie_dotyczy`
+  (nie da się automatycznie stwierdzić, czy podmiot ma aplikacje),
+- C3 „Niedostępne treści” – wymagany przy stanie „częściowo zgodna” / „niezgodna” (stan z akapitu `a11y-status`;
+  rozpoznaje też stary wzór „jest zgodna z ustawą” i skrót „Status: częściowo zgodna”),
+- poziomy: tytuł h1 albo h2, sekcje C2–C9 poziom niżej, C10–C12 (podsekcje „Pozostałych informacji”) – dwa niżej.
+
+Zakres deklaracji to nagłówki od tytułu „Deklaracja dostępności…” do ostatniego rozpoznanego śródtytułu – menu i stopka
+strony nie psują wyniku. **Ocena:** `niezgodna` (choć jeden `blad`), `z_uwagami` (tylko ostrzeżenia), `zgodna`.
+**Struktura:** `2.0`, `przestarzala`, `bez_identyfikatorow`, `dokument`.
+
+Wynik (`WynikWalidacji.to_dict()`, pole `walidacja` w tabeli `wynik_deklaracji`):
+
+```json
+{
+  "url": "https://gmina.example.pl/deklaracja-dostepnosci",
+  "sprawdzono": "2026-11-29",
+  "struktura": "przestarzala",
+  "stan_zgodnosci": "czesciowo_zgodna",
+  "ocena": "niezgodna",
+  "liczba_bledow": 12,
+  "liczba_ostrzezen": 2,
+  "podsumowanie": {"A": {"ok": 1, "blad": 0, "...": 0}, "B": {"ok": 13, "blad": 6, "...": 0}, "C": {"...": 0}},
+  "sprawdzenia": [
+    {"kod": "B1 a11y-wstep", "sekcja": "B", "wymog": "Identyfikator a11y-wstep – …", "wynik": "blad",
+     "szczegoly": "Brak obowiązkowego identyfikatora."},
+    {"kod": "C4", "sekcja": "C", "wymog": "Śródtytuł „Przygotowanie deklaracji dostępności” (…)", "wynik": "blad",
+     "szczegoly": "Brak wymaganego śródtytułu. Podobny nagłówek: „Przygotowanie deklaracji” – …"}
+  ],
+  "wersja_walidatora": "1",
+  "wersja_warunkow": "2.0 (31.07.2024)"
+}
+```
+
+Wiersz poleceń:
+
+```bash
+# bez sieci – zapisana strona deklaracji (folder migawki albo plik .html)
+python -m audytor.deklaracja --waliduj-strone tests/data/snapshots/wasilkow-pl_deklaracja --data 2026-11-29
+# z siecią – wyszukanie i walidacja; w CSV kolumny walidacja i bledy_walidacji
+python -m audytor.deklaracja --urls-file tests/data/strony-testowe-deklaracja.csv --waliduj --csv wyniki.csv
+```
+
+**Nie sprawdza jeszcze (sprint 3–4):** treści – formuły wstępu i stanu (D1–D2), poprawności dat i `<time>` (D4–D5),
+kontaktu i procedury (D7–D8), dostępności samej strony deklaracji (A4 – axe). Wynik walidacji nie tworzy wierszy w tabeli
+`problem` – raport (F22) czyta go z `wynik_deklaracji.walidacja`.
+
+## Deklaracja w przebiegu skanu (sprint 2)
+
+Worker (`audytor.worker.zadania`) po sprawdzeniu podstron wywołuje `sprawdz_deklaracje` (`deklaracja/przebieg.py`):
+
+1. wyszukanie na DOM strony startowej z migawki skanu (bez ponownego pobierania), weryfikacja kandydatów
+   – `fetch_html` z `robots.txt` i pauzą `AUDYTOR_OPOZNIENIE_S`, a w razie potrzeby przeglądarka workera (`RendererFetcher`),
+2. walidacja v1, gdy deklaracja jest zweryfikowana; przy informacji PAD sklepu (`bez_a11y`) i braku deklaracji
+   `walidacja = {"wykonano": false, "powod": "…"}`,
+3. zapis do `wynik_deklaracji` (`audytor.db.zapisz_wynik_deklaracji`).
+
+Błąd na tym etapie (wyjątek, miękki limit czasu Celery) albo mniej niż 90 s budżetu skanu nie psuje skanu: zapisujemy stan
+`blad_sprawdzenia` z powodem w `ostrzezenia`. Wyłączenie dla jednego skanu: `POST /skany` z `"parametry": {"deklaracja": false}`.
+
+## Dane testowe i oczekiwane wyniki
+
+[`tests/data/deklaracje-oczekiwane.json`](../tests/data/deklaracje-oczekiwane.json) – 9 stron: 5 stron głównych z migawek
+(F17: adres i metoda) i 6 stron deklaracji z oczekiwaną walidacją – 2 prawdziwe (pb.edu.pl – `zgodna`, wasilkow.pl –
+`niezgodna`, stara struktura) i 4 wymyślone w `tests/data/deklaracje/` (wzorcowa 2.0, wzór 2019/2020, typowe błędy,
+informacja PAD sklepu). Sprawdza je `tests/deklaracja/test_oczekiwane.py`. Nowa strona: migawka (lista w
+`strony-testowe-podstrony.txt`), wynik `--waliduj-strone`, **ręczne sprawdzenie** z warunkami technicznymi, wpis do JSON.
+
 ## Użycie z kodu (dla osoby 6 – integracja ze skanem)
 
 ```python
@@ -98,5 +186,6 @@ wynik.to_dict()                                         # gotowe do JSON / bazy
 
 - Bez przeglądarki strona główna jest pobierana bez JS. Jeśli HTML ma ≥ 5 linków, ale stopka powstaje w JS (np. um.warszawa.pl), link nie zostanie zauważony – deklaracja znajdzie się wtedy tylko pod typowym adresem. Pewny wynik daje `--render`.
 - Ochrona przed botami w części sklepów może blokować także przeglądarkę headless.
-- Weryfikacja liczy identyfikatory `a11y-*`, ale nie sprawdza jeszcze ich treści – to F18.
-- Deklaracje w PDF są traktowane jak każdy inny kandydat (brak identyfikatorów ⇒ niezweryfikowane). F18 ma je zgłaszać jako niezgodne z warunkami technicznymi.
+- Weryfikacja i walidator v1 sprawdzają identyfikatory `a11y-*` i śródtytuły, ale nie treść (sekcja D) – sprint 3–4.
+- Deklaracja w PDF bez identyfikatorów nie przechodzi weryfikacji F17, więc w przebiegu skanu nie trafia do walidatora.
+  Walidator sam rozpoznaje PDF (A3), gdy dostanie taki adres – do podpięcia razem z D (sprint 3).

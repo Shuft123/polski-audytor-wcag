@@ -1,0 +1,134 @@
+{
+  "opis": "Oczekiwane wyniki wykrywania (F17) i walidacji v1 (F18) deklaracji dostępności – sprint 2, osoba 5. Ścieżki względem tests/data/. Sprawdzane w tests/deklaracja/test_oczekiwane.py (bez sieci). Walidacja na dzień `data_walidacji` (od daty zależy wymóg corocznego przeglądu). Kody sprawdzeń: docs/deklaracja.md, sekcja „Walidator v1”.",
+  "data_walidacji": "2026-11-29",
+  "strony": [
+    {
+      "nazwa": "pb.edu.pl",
+      "typ": "uczelnia",
+      "strona_glowna": "snapshots/pb-edu-pl",
+      "deklaracja_url": "https://pb.edu.pl/dostepnosc-cyfrowa/deklaracja-dostepnosci/",
+      "metoda": "link",
+      "strona_deklaracji": "snapshots/pb-edu-pl_deklaracja",
+      "walidacja": {
+        "ocena": "zgodna",
+        "struktura": "2.0",
+        "stan_zgodnosci": "czesciowo_zgodna",
+        "bledy": [],
+        "ostrzezenia": []
+      },
+      "uwagi": "Struktura zgodna z warunkami 2.0 (sprawdzone ręcznie: wszystkie śródtytuły, section przy procedurze, architekturze i komunikacji). Własne identyfikatory CMS a11y-procedura-* – tylko informacja (B6).",
+      "zrodlo": "migawki 03.11.2026 i 26.11.2026"
+    },
+    {
+      "nazwa": "wasilkow.pl",
+      "typ": "gmina mała",
+      "strona_glowna": "snapshots/wasilkow-pl",
+      "deklaracja_url": "https://www.wasilkow.pl/pl/informator-mieszkanca/deklaracja-dostepnosci-wwwwasilkowpl.html",
+      "metoda": "link",
+      "strona_deklaracji": "snapshots/wasilkow-pl_deklaracja",
+      "walidacja": {
+        "ocena": "niezgodna",
+        "struktura": "przestarzala",
+        "stan_zgodnosci": "czesciowo_zgodna",
+        "bledy": ["B1 a11y-wstep", "B1 a11y-zakres", "B1 a11y-data-przeglad", "B1 a11y-komunikacja",
+                  "B3 a11y-procedura", "B3 a11y-architektura", "C2", "C3", "C4", "C8", "C9", "C12"],
+        "ostrzezenia": ["B4", "C11"]
+      },
+      "uwagi": "Deklaracja wg starego wzoru (a11y-osoba, nagłówki „Oświadczenie – status…”, „Skargi i odwołania”, „Przygotowanie deklaracji”); sporządzona 20.08.2020, bez daty przeglądu; sekcje na h2 zamiast section.",
+      "zrodlo": "migawki 03.11.2026 i 26.11.2026"
+    },
+    {
+      "nazwa": "bialystok.pl",
+      "typ": "miasto",
+      "strona_glowna": "snapshots/bialystok-pl",
+      "deklaracja_url": "https://www.bialystok.pl/cms/deklaracja",
+      "metoda": "link",
+      "strona_deklaracji": null,
+      "walidacja": null,
+      "uwagi": "Walidacja – po dodaniu migawki bialystok-pl_deklaracja (strony-testowe-podstrony.txt).",
+      "zrodlo": "migawka 03.11.2026"
+    },
+    {
+      "nazwa": "gov.pl",
+      "typ": "administracja centralna",
+      "strona_glowna": "snapshots/gov-pl",
+      "deklaracja_url": "https://www.gov.pl/web/gov/deklaracja-dostepnosci-serwisu-govpl",
+      "metoda": "link",
+      "strona_deklaracji": null,
+      "walidacja": null,
+      "uwagi": "Walidacja – po dodaniu migawki gov-pl_deklaracja (strony-testowe-podstrony.txt).",
+      "zrodlo": "migawka 03.11.2026"
+    },
+    {
+      "nazwa": "x-kom.pl",
+      "typ": "sklep",
+      "strona_glowna": "snapshots/x-kom-pl",
+      "deklaracja_url": "https://www.x-kom.pl/lp/deklaracja-dostepnosci",
+      "metoda": "link",
+      "strona_deklaracji": null,
+      "walidacja": null,
+      "uwagi": "Podmiot prywatny (PAD) – walidator nie ocenia go według warunków dla podmiotów publicznych (checklista, sekcja F).",
+      "zrodlo": "migawka 03.11.2026"
+    },
+    {
+      "nazwa": "wzorcowa deklaracja 2.0 (wymyślona gmina)",
+      "typ": "wzorzec",
+      "strona_glowna": null,
+      "strona_deklaracji": "deklaracje/wzorcowa-2-0.html",
+      "walidacja": {
+        "ocena": "zgodna",
+        "struktura": "2.0",
+        "stan_zgodnosci": "czesciowo_zgodna",
+        "bledy": [],
+        "ostrzezenia": []
+      },
+      "uwagi": "Zbudowana według warunków technicznych 2.0 – punkt odniesienia; menu i stopka z własnymi nagłówkami nie mogą psuć wyniku.",
+      "zrodlo": "plik testowy"
+    },
+    {
+      "nazwa": "deklaracja wg warunków 2019/2020 (wymyślony powiat)",
+      "typ": "wzorzec",
+      "strona_glowna": null,
+      "strona_deklaracji": "deklaracje/przestarzala-2019.html",
+      "walidacja": {
+        "ocena": "niezgodna",
+        "struktura": "przestarzala",
+        "stan_zgodnosci": "zgodna",
+        "bledy": ["B1 a11y-zakres", "B1 a11y-data-przeglad", "B1 a11y-komunikacja", "B3 a11y-procedura",
+                  "B3 a11y-aplikacje", "B3 a11y-architektura", "C2", "C4", "C8", "C9", "C12"],
+        "ostrzezenia": ["B4", "C10", "C11"]
+      },
+      "uwagi": "Rozpoznana jako „nieaktualna struktura”, a nie brak deklaracji.",
+      "zrodlo": "plik testowy"
+    },
+    {
+      "nazwa": "typowe błędy struktury (wymyślona szkoła)",
+      "typ": "wzorzec",
+      "strona_glowna": null,
+      "strona_deklaracji": "deklaracje/bledy-struktury.html",
+      "walidacja": {
+        "ocena": "niezgodna",
+        "struktura": "2.0",
+        "stan_zgodnosci": "niezgodna",
+        "bledy": ["B1 a11y-ocena", "B1 a11y-data-przeglad", "B1 a11y-komunikacja", "B2", "B3 a11y-procedura",
+                  "B5", "C3", "C4", "C13"],
+        "ostrzezenia": []
+      },
+      "uwagi": "Każdy błąd z osobna: nadmierne koszty bez a11y-ocena, brak przeglądu, zły identyfikator komunikacji, powtórzony a11y-email, procedura na div, polskie znaki w id, brak „Niedostępnych treści”, „Przygotowanie deklaracji” zamiast wzoru, przeskok h2 -> h4.",
+      "zrodlo": "plik testowy"
+    },
+    {
+      "nazwa": "informacja o dostępności sklepu – PAD (wymyślony sklep)",
+      "typ": "wzorzec",
+      "strona_glowna": null,
+      "strona_deklaracji": "deklaracje/informacja-pad-sklep.html",
+      "walidacja": {
+        "ocena": "niezgodna",
+        "struktura": "bez_identyfikatorow",
+        "stan_zgodnosci": null
+      },
+      "uwagi": "Sam walidator zgłasza brak identyfikatorów; w przebiegu skanu (stan „bez_a11y”) walidacji nie wykonujemy.",
+      "zrodlo": "plik testowy"
+    }
+  ]
+}

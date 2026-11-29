@@ -118,7 +118,8 @@ def test_pause_between_pages_of_same_site(sesje, ustawienia, strony):
 
     skan_id = _skan(sesje, {"podstrony": [START + "a", START + "b"]})
     _, pauzy = _wykonaj(sesje, replace(ustawienia, opoznienie_s=2.0), strony, skan_id)
-    assert len(pauzy) == 2 and all(0 < p <= 2.0 for p in pauzy)     # przed 2. i 3. stroną, nie przed 1.
+    # przed 2. i 3. stroną (nie przed 1.) i przed sprawdzaniem deklaracji – ta sama witryna
+    assert len(pauzy) == 3 and all(0 < p <= 2.0 for p in pauzy)
 
 
 def test_time_budget_marks_remaining_pages(sesje, ustawienia, strony):

@@ -284,4 +284,5 @@ identyfikatory a11y-*), więc w bazie mają własne tabele (migracja 0002, [mode
 - **fokus** – `WynikFokusu.to_dict()` (osoba 4) przy podstronie: `audytor.db.zapisz_wynik_fokusu(sesja, podstrona, wynik)`.
   Problemy z `wynik["problemy"]` trafiają też do zwykłej listy problemów podstrony (`zrodlo: "heurystyka"`).
 - **deklaracja** – `DeclarationResult.to_dict()` (osoba 5) przy skanie: `audytor.db.zapisz_wynik_deklaracji(sesja, skan, wynik)`.
-  Wynik walidatora F18 można dołączyć jako `wynik["walidacja"]` (słownik – format ustala osoba 5).
+  Wynik walidatora F18 v1 jest w `wynik["walidacja"]` – format: [deklaracja.md](deklaracja.md#walidator-v1-f18-sprint-2).
+  Worker zapisuje go sam (`audytor.deklaracja.sprawdz_deklaracje`).

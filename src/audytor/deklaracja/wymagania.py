@@ -5,9 +5,8 @@ deklaracji dostępności”, wersja 2.0 z 31 lipca 2024 r. (Ministerstwo Cyfryza
 na podstawie art. 12 pkt 7 ustawy z dnia 4 kwietnia 2019 r. o dostępności cyfrowej).
 Opis dla ludzi: docs/deklaracja-checklista.md – oba pliki trzeba zmieniać razem.
 
-Ten plik jest punktem wyjścia dla walidatora deklaracji (F18, sprint 3–4).
-W sprincie 1/2 korzysta z niego tylko weryfikacja kandydatów w `wyszukiwanie.py`
-(strona z deklaracją ma identyfikatory a11y-*).
+Korzystają z niego weryfikacja kandydatów (`wyszukiwanie.py` – strona z deklaracją ma identyfikatory a11y-*)
+i walidator v1 (`walidacja.py` – sekcje B i C checklisty; kody C1–C12 to kolejność w NAGLOWKI).
 """
 
 from __future__ import annotations

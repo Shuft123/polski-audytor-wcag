@@ -12,6 +12,12 @@ Przykłady:
     # strona główna zawsze renderowana w przeglądarce (domyślnie tylko gdy trzeba)
     python -m audytor.deklaracja https://www.x-kom.pl --render
 
+    # wyszukanie + walidacja znalezionej deklaracji (F18 v1: sekcje B i C checklisty)
+    python -m audytor.deklaracja https://www.wasilkow.pl --waliduj
+
+    # sama walidacja – bez sieci, na zapisanej stronie deklaracji (migawka crawlera albo plik .html)
+    python -m audytor.deklaracja --waliduj-strone tests/data/snapshots/pb-edu-pl_deklaracja
+
 Gdy jest zainstalowany Playwright, przeglądarka włącza się sama przy błędzie certyfikatu SSL,
 blokadzie botów (HTTP 403/429/503) i stronie głównej z bardzo małą liczbą linków.
 """
@@ -24,6 +30,10 @@ import json
 import sys
 from pathlib import Path
 
+from datetime import date
+
+from .przebieg import waliduj_wynik
+from .walidacja import BLAD, OSTRZEZENIE, WynikWalidacji, waliduj_deklaracje
 from .wyszukiwanie import (
     STATUS_NO_A11Y,
     STATUS_NONE,
@@ -76,6 +86,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--out", type=Path, help="zapisz pełny wynik JSON do pliku")
     parser.add_argument("--csv", type=Path, help="zapisz podsumowanie (jedna strona = jeden wiersz) do CSV")
     parser.add_argument("--kandydaci", type=int, default=3, help="ilu kandydatów pokazać w JSON (domyślnie 3)")
+    parser.add_argument("--waliduj", action="store_true",
+                        help="zwaliduj znalezioną deklarację (F18 v1: identyfikatory a11y-* i śródtytuły)")
+    parser.add_argument("--waliduj-strone", type=Path, nargs="+", default=[], metavar="ŚCIEŻKA",
+                        help="tylko walidacja, bez sieci: folder migawki strony deklaracji albo plik .html")
+    parser.add_argument("--data", type=date.fromisoformat, metavar="RRRR-MM-DD",
+                        help="data, na którą walidować (wymóg corocznego przeglądu); domyślnie dziś")
     return parser
 
 
@@ -99,7 +115,27 @@ def _from_snapshot(folder: Path, verify: bool, delay: float, respect_robots: boo
     return find_in_html(html, page_url)
 
 
-def _summary_row(result: DeclarationResult) -> dict:
+def _validate_page(path: Path, dzis: date | None) -> WynikWalidacji:
+    """Walidacja zapisanej strony deklaracji: folder migawki (dom.html + meta.json) albo plik .html."""
+    url = None
+    if path.is_dir():
+        meta = json.loads((path / "meta.json").read_text(encoding="utf-8"))
+        url = meta.get("final_url") or meta.get("requested_url")
+        path = path / meta.get("files", {}).get("dom", "dom.html")
+    return waliduj_deklaracje(path.read_text(encoding="utf-8"), url, dzis=dzis)
+
+
+def _print_validation(walidacja: dict, indent: str = "         ") -> None:
+    print(f"{indent}walidacja: {walidacja['ocena'].upper()} (struktura {walidacja['struktura']}, "
+          f"błędy: {walidacja['liczba_bledow']}, ostrzeżenia: {walidacja['liczba_ostrzezen']})", file=sys.stderr)
+    for s in walidacja["sprawdzenia"]:
+        if s["wynik"] in (BLAD, OSTRZEZENIE):
+            znak = "✗" if s["wynik"] == BLAD else "!"
+            print(f"{indent}  {znak} {s['kod']}: {s['szczegoly'] or s['wymog']}", file=sys.stderr)
+
+
+def _summary_row(result: DeclarationResult, walidacja: dict | None = None) -> dict:
+    walidacja = walidacja or {}
     return {
         "url": result.site_url,
         "znaleziono": "tak" if result.found else "nie",
@@ -111,6 +147,9 @@ def _summary_row(result: DeclarationResult) -> dict:
         "liczba_a11y": len(result.a11y_ids),
         "brakujace_obowiazkowe_a11y": " ".join(result.missing_required_ids),
         "uwagi": " | ".join(result.warnings),
+        "walidacja": walidacja.get("ocena", ""),
+        "bledy_walidacji": " ".join(s["kod"].replace(" ", ":") for s in walidacja.get("sprawdzenia", [])
+                                    if s["wynik"] == BLAD),
     }
 
 
@@ -119,9 +158,23 @@ def main(argv: list[str] | None = None) -> int:
     urls = list(args.urls)
     if args.urls_file:
         urls += read_urls_file(args.urls_file)
+    if args.waliduj_strone:
+        wyniki = []
+        for path in args.waliduj_strone:
+            wynik = _validate_page(path, args.data).to_dict()
+            print(f"[walidacja] {wynik['url'] or path}", file=sys.stderr)
+            _print_validation(wynik, indent="  ")
+            wyniki.append(wynik)
+        text = json.dumps(wyniki if len(wyniki) != 1 else wyniki[0], ensure_ascii=False, indent=2)
+        if args.out:
+            args.out.write_text(text + "\n", encoding="utf-8")
+        else:
+            print(text)
+        if not urls and not args.snapshot:
+            return 0
     if not urls and not args.snapshot:
         build_parser().print_usage(sys.stderr)
-        print("Podaj adres URL, --urls-file albo --snapshot.", file=sys.stderr)
+        print("Podaj adres URL, --urls-file, --snapshot albo --waliduj-strone.", file=sys.stderr)
         return 2
 
     respect_robots = not args.ignore_robots
@@ -161,9 +214,14 @@ def main(argv: list[str] | None = None) -> int:
             browser.close()
 
     payload = []
+    walidacje: list[dict | None] = []
     for result in results:
         data = result.to_dict()
         data["candidates"] = data["candidates"][: args.kandydaci]
+        walidacja = waliduj_wynik(result, dzis=args.data) if args.waliduj else None
+        if args.waliduj:
+            data["walidacja"] = walidacja
+        walidacje.append(walidacja if walidacja and "ocena" in walidacja else None)
         payload.append(data)
         label = _LABELS.get(result.status, "OK")
         print(f"{label:<8} {result.site_url} -> {result.declaration_url or '-'} "
@@ -171,6 +229,8 @@ def main(argv: list[str] | None = None) -> int:
         reason = main_reason(result)
         if result.status in (STATUS_NONE, STATUS_NO_A11Y) and reason:
             print(f"         powód: {reason}", file=sys.stderr)
+        if walidacje[-1]:
+            _print_validation(walidacje[-1])
 
     text = json.dumps(payload if len(payload) != 1 else payload[0], ensure_ascii=False, indent=2)
     if args.out:
@@ -182,6 +242,6 @@ def main(argv: list[str] | None = None) -> int:
         with args.csv.open("w", encoding="utf-8", newline="") as fh:
             writer = csv.DictWriter(fh, fieldnames=list(_summary_row(results[0]).keys()) if results else ["url"])
             writer.writeheader()
-            for result in results:
-                writer.writerow(_summary_row(result))
+            for result, walidacja in zip(results, walidacje):
+                writer.writerow(_summary_row(result, walidacja))
     return 0

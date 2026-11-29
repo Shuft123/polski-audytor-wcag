@@ -14,3 +14,9 @@ wasilkow-pl_galeria-cerkiew https://www.wasilkow.pl/pl/dla-turystow/zabytkiimiej
 # deklaracje dostępności – walidator deklaracji (F18)
 wasilkow-pl_deklaracja https://www.wasilkow.pl/pl/informator-mieszkanca/deklaracja-dostepnosci-wwwwasilkowpl.html
 pb-edu-pl_deklaracja https://pb.edu.pl/dostepnosc-cyfrowa/deklaracja-dostepnosci/
+# kolejne deklaracje (sprint 2, osoba 5) – po zapisaniu migawki uzupełnić „walidacja” w deklaracje-oczekiwane.json
+# (wynik: python -m audytor.deklaracja --waliduj-strone tests/data/snapshots/<nazwa> --data 2026-11-29)
+bialystok-pl_deklaracja https://www.bialystok.pl/cms/deklaracja
+gov-pl_deklaracja https://www.gov.pl/web/gov/deklaracja-dostepnosci-serwisu-govpl
+# sklep (PAD) – walidator jej nie ocenia; migawka do testu, że przebieg skanu poprawnie ją pomija
+x-kom-pl_deklaracja https://www.x-kom.pl/lp/deklaracja-dostepnosci
