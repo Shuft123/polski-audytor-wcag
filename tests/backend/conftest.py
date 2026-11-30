@@ -59,7 +59,8 @@ def udawany_skan(monkeypatch, wynik_strony):
 
 @pytest.fixture(autouse=True)
 def udawana_deklaracja(request, monkeypatch):
-    """Worker sprawdza deklarację przez sieć – w testach bez przeglądarki podmieniamy ją na gotowy wynik.
+    """Krok deklaracji (worker/kroki/deklaracja.py) sprawdza ją przez sieć – w testach bez przeglądarki
+    podmieniamy wyszukiwanie na gotowy wynik.
 
     Testy z markerem `browser` (lokalny serwer HTTP) używają prawdziwego wyszukiwania.
     """
@@ -67,7 +68,7 @@ def udawana_deklaracja(request, monkeypatch):
     if request.node.get_closest_marker("browser"):
         return stan
     from audytor.deklaracja.przebieg import waliduj_wynik  # noqa: F401 – moduł musi się importować
-    from audytor.worker import zadania
+    from audytor.worker.kroki import deklaracja as krok_deklaracji
 
     def sprawdz(url, **kw):
         stan["wywolania"].append((url, kw))
@@ -80,5 +81,5 @@ def udawana_deklaracja(request, monkeypatch):
             "walidacja": {"ocena": "zgodna", "liczba_bledow": 0, "sprawdzenia": []},
         }
 
-    monkeypatch.setattr(zadania, "sprawdz_deklaracje", sprawdz)
+    monkeypatch.setattr(krok_deklaracji, "sprawdz_deklaracje", sprawdz)
     return stan

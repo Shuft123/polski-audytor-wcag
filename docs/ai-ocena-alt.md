@@ -1,8 +1,82 @@
 # Moduł AI – ocena tekstu alternatywnego (F9, kryterium 1.1.1)
 
-Notatka ze sprintu 1. Osoba 3: Tomasz Chodorowski.
+Osoba 3: Tomasz Chodorowski. Sprint 1: prototyp w notebooku. Sprint 2: moduł `src/audytor/ai/` (niżej).
 
-Pliki:
+## Moduł w repo (sprint 2)
+```
+pip install -e ".[ai]"                                              # biblioteka openai (tylko z modelem)
+audytor-ai-alt tests/data/snapshots/wasilkow-pl --bez-modelu        # same reguły – bez GPU, działa w CI
+audytor-ai-alt tests/data/snapshots/wasilkow-pl                     # z modelem (zmienne AUDYTOR_AI_*)
+python -m audytor.ai ewaluacja tests/data/alt/alt_testy.jsonl --csv docs/wyniki/alt_wyniki.csv
+python -m audytor.ai sprawdz                                       # test połączenia z modelem / rozgrzewka
+```
+Model na innym komputerze (np. na uczelni przez Tailscale): [ai-zdalny-model.md](ai-zdalny-model.md).
+Wynik: `wyniki-ai/<migawka>/wynik.json` we wspólnym formacie (kontrakt danych, sekcja 2).
+
+| Plik | Co robi |
+|---|---|
+| `ai/alt.py` | `ocen_alt`, reguły, prompt v3 (bez zmian względem notebooka), parsowanie odpowiedzi |
+| `ai/klient.py` | `KlientOpenAI` – dowolny backend z API zgodnym z OpenAI; ustawienia ze zmiennych środowiskowych |
+| `ai/obrazy.py` | obrazy z `dom.html` migawki: alt (brak / pusty), selektor CSS, fragment HTML, link, tekst wokół |
+| `ai/mapowanie.py` | `WynikAlt` → `Problem` (kontrakt 2.4), `ocen_migawke` |
+| `ai/ewaluacja.py` | trafność na zestawie JSONL (to samo, co sekcja 6 notebooka) |
+| `ai/sprawdz.py` | test połączenia z backendem: lista modeli, jedno zapytanie z czasem |
+
+**Backend modelu** (domyślnie lokalna Ollama):
+
+| Zmienna | Domyślnie |
+|---|---|
+| `AUDYTOR_AI_URL` | `http://localhost:11434/v1` |
+| `AUDYTOR_AI_MODEL` | `SpeakLeash/bielik-11b-v3.0-instruct:Q4_K_M` |
+| `AUDYTOR_AI_KLUCZ` | `ollama` |
+| `AUDYTOR_AI_TEMPERATURA` | `0.1` |
+| `AUDYTOR_AI_TIMEOUT_S` | `120` |
+
+**Zasady zapisu wyniku (kontrakt 2.4):**
+- `regula: "ai-alt-tekst"`, `kryteria_wcag: ["1.1.1"]`, `poziom_wcag: "A"`, `status` zawsze `"do_weryfikacji"`.
+- Ocena modelu → `zrodlo: "ai"`, reguła → `"heurystyka"`. Obrazy ocenione jako poprawne nie tworzą problemu.
+- Werdykt modułu przechodzi na `waga`: `blad` → `powazna`; link bez sensownej nazwy (pusty alt albo nazwa pliku
+  jako jedyna treść linku) → `krytyczna`; `do_weryfikacji` → `umiarkowana`.
+- **Brak atrybutu alt jest domyślnie pomijany**, bo zgłasza go axe-core (`image-alt`) – bez duplikatów w raporcie
+  (`--z-brakiem-alt` włącza).
+- Pomijane: obrazy z `aria-hidden="true"` / `role="presentation"` i powtórzenia (ten sam alt, src i link).
+
+**Nowa reguła względem notebooka:** pusty alt w linku, który ma własną nazwę (tekst, `aria-label`, alt innego
+obrazu) → poprawny; pusty alt jako jedyna treść linku → `pusty_informacyjny`. Na migawkach z repo rozstrzyga to
+bez modelu m.in. 51 pustych altów w linkach na gov.pl.
+
+**Pewność (eksperyment do F15):** `--proby N` pyta model N razy (temperatura 0,7), a pewność to odsetek odpowiedzi
+zgodnych z najczęstszą kategorią – zamiast liczby wpisanej przez model.
+
+**Sprawdzenie po przeniesieniu (29.11, lokalnie):** Ollama na Windows, RTX 3070 8 GB, ten sam model i prompt v3.
+- Trafność AI **14/14**, ogółem 17/18 (jedyna różnica to zamierzona „Lupa”), wykryte 11/11, 0 fałszywych alarmów –
+  identycznie jak w notebooku. Wyniki: [`docs/wyniki/alt_wyniki_sprint2.csv`](wyniki/alt_wyniki_sprint2.csv).
+- Czas: średnio **7,6 s** na obraz przy rozgrzanym modelu (Colab T4: 4,2–4,7 s). Przy kontekście 4096 model zajmuje 7,7 GB i nie mieści się
+  cały w 8 GB VRAM (19% CPU / 81% GPU). Do poprawy: `OLLAMA_CONTEXT_LENGTH=2048`, `OLLAMA_FLASH_ATTENTION=1`,
+  `OLLAMA_KV_CACHE_TYPE=q8_0` – prompt ma ok. 600 tokenów.
+- Pewność zwracana przez model: znowu **1.0 we wszystkich 14 przypadkach** – problem do F15 potwierdzony.
+- Pierwsze zapytanie (wczytanie modelu z dysku do karty): ok. 80 s – przed demo rozgrzewka `python -m audytor.ai sprawdz`.
+
+**Pierwszy przebieg na prawdziwej stronie (wasilkow-pl, 29.11):** 23 obrazy do modelu, 181 s. Model zgłosił 5 problemów,
+z czego tylko 2 dotyczyły realnego błędu:
+- alt `810350877_…_n (1).jpeg` (2×) – nazwa pliku z Facebooka; reguła nie znała nawiasów „(1)” → **poprawiona reguła**,
+  model dostał przypadek i błędnie uznał alt za pusty;
+- logo UE z altem „Unia Europejska Funduszu Rozwoju Regionalnego” – model twierdził, że alt jest **pusty** (halucynacja)
+  → **nowe zabezpieczenie w kodzie**: kategoria `pusty_*` przy niepustym alcie = odpowiedź niespójna → `niepewne`;
+- „Wejdź na e-usługi i poradnik interesanta…” w linku – poprawny alt uznany za `wyglad_zamiast_funkcji` (fałszywy alarm,
+  ta sama „przestrzelona” kategoria co w v2);
+- „Informacja dla osób z niepełnosprawnościami – baner i link do strony” – przypadek graniczny (alt zawiera słowo „baner”).
+
+Wniosek: 100% na zestawie syntetycznym ≠ jakość na prawdziwych stronach. Następny krok to oznaczenie
+`alt_migawki.jsonl` i strojenie promptu (v4) na prawdziwych danych; pomysł: przekazywać modelowi `tekst_linku`
+(teraz go nie widzi, a w obu fałszywych alarmach link miał własny tekst).
+
+**Prawdziwe dane:** `tests/data/alt/alt_migawki.jsonl` – 117 altów z migawek zespołu, których reguły nie
+rozstrzygają (z x-kom.pl losowe 15). Pole `oczekiwany` jest puste – do oznaczenia; ewaluacja pomija nieoznaczone.
+
+## Sprint 1 – prototyp w notebooku
+
+Pliki ze sprintu 1:
 - notebook z modułem i ewaluacją: [`notebooks/F9_ocena_alt_colab.ipynb`](../notebooks/F9_ocena_alt_colab.ipynb) (Google Colab, GPU T4)
 - zestaw testowy: [`tests/data/alt/alt_testy.jsonl`](../tests/data/alt/alt_testy.jsonl)
 - wyniki wersji v3: [`docs/wyniki/alt_wyniki_v3.csv`](wyniki/alt_wyniki_v3.csv)
@@ -59,4 +133,4 @@ Zestaw: 18 przykładów (4 rozstrzygnięte regułami, 14 przez model). 4 z nich 
 ## Do uzgodnienia
 - **Z osobą 2 (model danych):** mapowanie pól `werdykt` → `status`, `pewnosc` → `poziom_pewnosci`, `kryterium` → `kryterium_wcag`. Moduł musi też dostarczać `selektor`, `fragment_html` i `url_podstrony`, więc potrzebny jest ekstraktor obrazów z migawki.
 - **Z osobą 1 (crawler):** element nadrzędny obrazu (`a`, `button`, `figure`) i tekst linku.
-- **Następny sprint:** przeniesienie modułu z notebooka do `src/audytor/ai/` z testami jednostkowymi.
+- ~~Następny sprint: przeniesienie modułu z notebooka do `src/audytor/ai/` z testami jednostkowymi.~~ Zrobione w sprincie 2.

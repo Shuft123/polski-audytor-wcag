@@ -62,6 +62,7 @@ Pull request można zmergować dopiero, gdy CI przejdzie i ktoś z zespołu zatw
 - **REST API** (`src/audytor/api`) – FastAPI: `/health`, zlecenie skanu, status, wyniki. Opis: [docs/backend.md](docs/backend.md).
 - **Worker** (`src/audytor/worker`) – Celery: wykonuje skany zlecone przez API i zapisuje wyniki w bazie.
 - **Deklaracja dostępności** (`src/audytor/deklaracja`) – wykrywanie linku do deklaracji (F17), walidator v1 – identyfikatory `a11y-*` i śródtytuły (F18); oba w przebiegu skanu. Instrukcja: [docs/deklaracja.md](docs/deklaracja.md), checklista: [docs/deklaracja-checklista.md](docs/deklaracja-checklista.md).
+- **AI: ocena tekstu alternatywnego** (`src/audytor/ai`) – reguły + model językowy (Bielik przez Ollamę), komenda `audytor-ai-alt`. Instrukcja: [docs/ai-ocena-alt.md](docs/ai-ocena-alt.md).
 - **Test fokusu** (`src/audytor/fokus`) – przejście stroną klawiszem Tab i ocena widoczności fokusu (WCAG 2.4.7). Instrukcja i wybór modelu wizyjnego: [docs/ai-wizja-fokus.md](docs/ai-wizja-fokus.md).
 
 ## Dokumentacja
@@ -71,7 +72,10 @@ Pull request można zmergować dopiero, gdy CI przejdzie i ktoś z zespołu zatw
 - [Model danych (ERD)](docs/model-danych.md)
 - [Audyt axe-core i skan wielu podstron (F6)](docs/audyt-axe.md)
 - [Rozpoznanie: audyt dostępności PDF](docs/rozpoznanie-pdf.md)
+- [Rozpoznanie: biblioteka do raportu PDF (F22)](docs/rozpoznanie-raport-pdf.md)
+- [Kolejka skanów wielu podstron – propozycja na sprint 3 (F4)](docs/kolejka.md)
 - [Konwencje i zasady współpracy](docs/konwencje.md)
 - [AI: ocena tekstu alternatywnego (F9)](docs/ai-ocena-alt.md)
 - [AI: model wizyjny i test fokusu (F8)](docs/ai-wizja-fokus.md)
+- [AI: wspólny serwer modelu przez Tailscale](docs/ai-zdalny-model.md)
 - [Deklaracja dostępności: wyszukiwanie i checklista (F17, F18)](docs/deklaracja.md)

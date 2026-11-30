@@ -1,9 +1,11 @@
-"""Deklaracja dostępności w przebiegu skanu (F17 + F18 v1, sprint 2) – worker bez brokera i bez sieci."""
+"""Deklaracja dostępności w przebiegu skanu (F17 + F18 v1, sprint 2) – krok `worker/kroki/deklaracja.py`,
+worker bez brokera i bez sieci."""
 
 from datetime import datetime, timezone
 from pathlib import Path
 
 from audytor.db import Skan, StatusSkanu, wynik_deklaracji_dict
+from audytor.deklaracja import RendererFetcher
 from audytor.deklaracja.przebieg import STATUS_ERROR
 
 START = "https://gmina-testowa.pl/"
@@ -40,7 +42,7 @@ def test_declaration_result_saved_with_validation(sesje, ustawienia, udawany_ska
     url, kw = udawana_deklaracja["wywolania"][0]
     assert url == START
     assert kw["delay"] == ustawienia.opoznienie_s
-    assert kw["browser"] is None              # udawany renderer (None) – bez przeglądarki zapasowej
+    assert isinstance(kw["browser"], RendererFetcher)      # przeglądarka skanu jako zapasowe pobieranie
 
 
 def test_home_page_dom_from_snapshot_passed_to_search(sesje, ustawienia, udawany_skan, udawana_deklaracja,
@@ -84,7 +86,7 @@ def test_soft_time_limit_during_declaration_still_finishes_scan(sesje, ustawieni
 
 
 def test_declaration_skipped_when_scan_time_runs_out(sesje, ustawienia, udawany_skan, udawana_deklaracja):
-    from audytor.worker.zadania import ZAPAS_DEKLARACJI_S
+    from audytor.worker.kroki.deklaracja import ZAPAS_DEKLARACJI_S
 
     skan_id = _skan(sesje)
     _wykonaj(sesje, ustawienia, udawany_skan, skan_id, budzet_s=ZAPAS_DEKLARACJI_S - 1)
@@ -94,10 +96,11 @@ def test_declaration_skipped_when_scan_time_runs_out(sesje, ustawienia, udawany_
 
 
 def test_declaration_can_be_disabled(sesje, ustawienia, udawany_skan, udawana_deklaracja):
-    skan_id = _skan(sesje, {"deklaracja": False})
-    assert _wykonaj(sesje, ustawienia, udawany_skan, skan_id) == StatusSkanu.ZAKONCZONY
-    assert udawana_deklaracja["wywolania"] == []
-    assert _deklaracja(sesje, skan_id) is None
+    for parametry in ({"deklaracja": False}, {"pomin_kroki": ["deklaracja"]}):
+        skan_id = _skan(sesje, parametry)
+        assert _wykonaj(sesje, ustawienia, udawany_skan, skan_id) == StatusSkanu.ZAKONCZONY
+        assert udawana_deklaracja["wywolania"] == []
+        assert _deklaracja(sesje, skan_id) is None
 
 
 def test_no_declaration_check_when_no_page_was_scanned(sesje, ustawienia, udawany_skan, udawana_deklaracja):
@@ -113,7 +116,7 @@ def test_no_declaration_check_when_no_page_was_scanned(sesje, ustawienia, udawan
 def test_real_validation_of_saved_result_roundtrip(sesje, ustawienia, udawany_skan, monkeypatch):
     """Prawdziwy walidator (bez sieci) – wynik przechodzi przez JSON w bazie bez zmian."""
     from audytor.deklaracja import sprawdz_deklaracje
-    from audytor.worker import zadania
+    from audytor.worker.kroki import deklaracja as krok_deklaracji
 
     wzorcowa = (Path(__file__).resolve().parents[1] / "data" / "deklaracje" / "wzorcowa-2-0.html").read_text(
         encoding="utf-8")
@@ -125,7 +128,7 @@ def test_real_validation_of_saved_result_roundtrip(sesje, ustawienia, udawany_sk
         return sprawdz_deklaracje(url, html=home, respect_robots=False, delay=0,
                                   fetch=lambda u: (200, u, strony[u]) if u in strony else (404, u, ""))
 
-    monkeypatch.setattr(zadania, "sprawdz_deklaracje", sprawdz)
+    monkeypatch.setattr(krok_deklaracji, "sprawdz_deklaracje", sprawdz)
     skan_id = _skan(sesje)
     _wykonaj(sesje, ustawienia, udawany_skan, skan_id)
     wynik = _deklaracja(sesje, skan_id)
