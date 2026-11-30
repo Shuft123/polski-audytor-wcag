@@ -100,6 +100,7 @@ Zasady, których pilnuje worker:
 - wyjątek w kroku nie przerywa skanu – trafia do `ostrzezenia` podstrony, wyniki axe zostają;
 - krok nie rusza dla podstron z błędem ani po przekroczeniu budżetu czasu (wtedy ostrzeżenie);
 - krok można wyłączyć dla jednego skanu: `"parametry": {"pomin_kroki": ["fokus"]}`;
+- parametry kroków: `"fokus_max_krokow"` – limit naciśnięć Tab w teście fokusu (domyślnie 40, docs/ai-wizja-fokus.md, sekcja 4);
 - testy kroku w CI: bez internetu i bez modelu AI (wzór: `tests/backend/test_worker_kroki.py`).
 
 ## CI (`.github/workflows/ci.yml`)

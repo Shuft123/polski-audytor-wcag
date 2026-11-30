@@ -273,10 +273,13 @@ def _zrzut(page: Page, clip: dict[str, float]) -> Image.Image:
 
 
 def przejdz_tabem(page: Page, url: str | None = None, max_krokow: int = 60,
-                  folder_zrzutow: str | Path | None = None, pauza_ms: int = 150) -> WynikFokusu:
+                  folder_zrzutow: str | Path | None = None, pauza_ms: int = 150,
+                  tylko_problemy: bool = False) -> WynikFokusu:
     """Naciska Tab do `max_krokow` razy i ocenia widoczność fokusu na każdym elemencie.
 
     `folder_zrzutow` – jeśli podany, zapisuje tam obrazy porównania `NN_porownanie.png`.
+    `tylko_problemy=True` – obrazy tylko dla elementów z werdyktem innym niż „ok” (przebieg skanu:
+    kilka plików na podstronę zamiast kilkudziesięciu).
     """
     url = url or page.url
     wynik = WynikFokusu(url=url)
@@ -351,7 +354,8 @@ def przejdz_tabem(page: Page, url: str | None = None, max_krokow: int = 60,
             bez_fokusu = _zrzut(page, clip)
             page.evaluate(_JS_FOCUS)
             krok.pomiar = zmierz(bez_fokusu, z_fokusem, r["width"], r["height"])
-            if folder:
+            krok.werdykt = _werdykt(krok.widoczny, krok.pomiar)
+            if folder and (not tylko_problemy or krok.werdykt != "ok"):
                 nazwa_pliku = f"{krok.nr:02d}_porownanie.png"
                 obraz_porownania(bez_fokusu, z_fokusem).save(folder / nazwa_pliku)
                 krok.plik_porownania = nazwa_pliku
