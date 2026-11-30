@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Polski audytor WCAG – pokaz sprintu 1</title>
+<title>Polski audytor WCAG – pokaz sprintów</title>
 <style>
   :root {
     --tlo: #f6f7f9; --karta: #ffffff; --tekst: #1b1f24; --szary: #4b5563; --linia: #d6dae0;
@@ -79,6 +79,18 @@
   .kropka { width: 12px; height: 12px; border-radius: 50%; background: #9aa3b2; flex: none; }
   .kropka.tak { background: #3ccf6e; } .kropka.nie { background: #ef6b6b; }
   ul.linki { margin: 6px 0 0; padding-left: 20px; max-height: 260px; overflow: auto; font-size: .9rem; }
+  .sprinty { display: flex; gap: 6px; margin: 0 0 12px; align-items: center; flex-wrap: wrap; }
+  .sprinty button { background: #fff; color: var(--akcent); font-weight: 600; }
+  .sprinty button[aria-pressed=true] { background: var(--akcent); color: #fff; }
+  .opcje { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 0 0 8px; }
+  .opcje label { font-weight: 400; }
+  textarea { width: 100%; font: .9rem Consolas, "Courier New", monospace; padding: 8px; border: 1px solid #8a93a0; border-radius: 6px; }
+  select { font: inherit; padding: 6px 8px; border: 1px solid #8a93a0; border-radius: 6px; max-width: 100%; }
+  .postep { font: .85rem Consolas, "Courier New", monospace; background: #f0f2f5; border-radius: 6px; padding: 8px 12px;
+            max-height: 180px; overflow: auto; white-space: pre-wrap; margin: 8px 0; }
+  .miniatura { width: 120px; max-height: 90px; object-fit: cover; object-position: top; border: 1px solid var(--linia); border-radius: 4px; display: block; }
+  .miniatura-obrazu { max-width: 110px; max-height: 80px; display: block; background: #fafbfc; }
+  .sekcja { border-top: 1px solid var(--linia); margin-top: 18px; padding-top: 12px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
@@ -86,7 +98,7 @@
 <header>
   <div>
     <h1>Polski audytor dostępności cyfrowej (WCAG)</h1>
-    <p>Pokaz sprintu 1 – strona pomocnicza do prezentacji, nie część audytora</p>
+    <p>Pokaz sprintów – strona pomocnicza do prezentacji, nie część audytora</p>
   </div>
   <div class="backend" id="backend" title="Backend z docker-compose (osoba 6)">
     <span class="kropka" id="backend-kropka" aria-hidden="true"></span>
@@ -114,7 +126,14 @@
     </p>
   </section>
 
-  <div role="tablist" aria-label="Moduły audytora">
+  <div class="sprinty" role="group" aria-label="Wybór sprintu">
+    <strong>Pokaż:</strong>
+    <button type="button" class="lekki" data-sprint="1" aria-pressed="false">Sprint 1</button>
+    <button type="button" class="lekki" data-sprint="2" aria-pressed="true">Sprint 2</button>
+  </div>
+
+  <div id="widok-s1" hidden>
+  <div role="tablist" id="zakladki-s1" aria-label="Moduły audytora – sprint 1">
     <button role="tab" id="tab-migawka" aria-controls="panel-migawka" aria-selected="true">Migawka strony<span class="kto">crawler – osoba 1</span></button>
     <button role="tab" id="tab-skan" aria-controls="panel-skan" aria-selected="false" tabindex="-1">Skan axe-core<span class="kto">osoba 2</span></button>
     <button role="tab" id="tab-alt" aria-controls="panel-alt" aria-selected="false" tabindex="-1">Ocena altów (AI)<span class="kto">osoba 3</span></button>
@@ -157,13 +176,113 @@
       czy strona deklaracji ma identyfikatory <code>a11y-*</code> z warunków technicznych.</p>
     <div id="wynik-deklaracja"></div>
   </section>
+  </div>
+
+  <div id="widok-s2">
+  <div role="tablist" id="zakladki-s2" aria-label="Co zrobiliśmy w sprincie 2">
+    <button role="tab" id="tab2-crawl" aria-controls="panel2-crawl" aria-selected="true">Crawling witryny<span class="kto">osoba 1</span></button>
+    <button role="tab" id="tab2-lista" aria-controls="panel2-lista" aria-selected="false" tabindex="-1">Skan wielu podstron<span class="kto">osoba 2</span></button>
+    <button role="tab" id="tab2-alt" aria-controls="panel2-alt" aria-selected="false" tabindex="-1">Moduł oceny altów<span class="kto">osoba 3</span></button>
+    <button role="tab" id="tab2-fokus" aria-controls="panel2-fokus" aria-selected="false" tabindex="-1">Fokus i modele wizyjne<span class="kto">osoba 4</span></button>
+    <button role="tab" id="tab2-deklaracja" aria-controls="panel2-deklaracja" aria-selected="false" tabindex="-1">Walidator deklaracji<span class="kto">osoba 5</span></button>
+    <button role="tab" id="tab2-backend" aria-controls="panel2-backend" aria-selected="false" tabindex="-1">Pełny skan (API)<span class="kto">osoba 6</span></button>
+  </div>
+
+  <section role="tabpanel" id="panel2-crawl" aria-labelledby="tab2-crawl" class="karta">
+    <p class="opis">Crawler przechodzi witrynę wszerz (BFS) od podanej strony: pilnuje robots.txt (także Crawl-delay),
+      robi pauzę między zapytaniami, nie odwiedza dwa razy tej samej strony (http/https, www, parametry utm),
+      odkłada pliki PDF/DOC na osobną listę i zapisuje migawkę każdej podstrony oraz <code>crawl.json</code>.</p>
+    <div class="opcje">
+      <label>Głębokość: <input type="number" id="s2-glebokosc" min="0" max="3" value="1"></label>
+      <label>Najwyżej stron: <input type="number" id="s2-max-stron" min="1" max="30" value="8"></label>
+      <label>Limit czasu (s): <input type="number" id="s2-max-czas" min="10" max="600" value="120"></label>
+    </div>
+    <div id="wynik2-crawl"></div>
+  </section>
+
+  <section role="tabpanel" id="panel2-lista" aria-labelledby="tab2-lista" class="karta" hidden>
+    <p class="opis">Skan listy podstron tak, jak robi to worker: strona startowa + podane podstrony (tylko ta sama
+      witryna, bez duplikatów, z limitem), jedna przeglądarka, limit tempa na witrynę, a błąd jednej podstrony
+      nie przerywa skanu (podstrona dostaje pole <code>blad</code>). Każda podstrona to <code>wynik.json</code> w formacie 1.1.</p>
+    <label for="s2-podstrony">Podstrony (jedna w wierszu):</label>
+    <textarea id="s2-podstrony" rows="4" placeholder="https://www.wasilkow.pl/pl/kontakt.html"></textarea>
+    <div class="opcje">
+      <button type="button" class="lekki" id="s2-z-crawla">Wstaw adresy z ostatniego crawlingu</button>
+      <label>Najwyżej podstron: <input type="number" id="s2-max-podstron" min="1" max="20" value="5"></label>
+    </div>
+    <div id="wynik2-lista"></div>
+    <div class="sekcja">
+      <h3>Rozpoznanie: dostępność plików PDF</h3>
+      <p class="opis">Prototyp <code>scripts/rozpoznanie_pdf.py</code> (pikepdf): czy PDF jest otagowany, ma tytuł,
+        język, alty ilustracji i tekst zamiast skanu. Pliki PDF znalezione przez crawler pojawią się poniżej.</p>
+      <form class="wiersz" id="s2-pdf-formularz">
+        <label for="s2-pdf-url">Adres PDF:</label>
+        <input type="url" id="s2-pdf-url" list="s2-pdf-lista" placeholder="https://…/plik.pdf">
+        <datalist id="s2-pdf-lista"></datalist>
+        <button type="submit" class="lekki">Sprawdź PDF</button>
+      </form>
+      <div id="wynik2-pdf"></div>
+    </div>
+  </section>
+
+  <section role="tabpanel" id="panel2-alt" aria-labelledby="tab2-alt" class="karta" hidden>
+    <p class="opis">Moduł <code>src/audytor/ai</code> (przeniesiony z notatnika): wyciąga obrazy z migawki strony
+      razem z kontekstem (podpis, tekst linku) i ocenia ich teksty alternatywne. Tu działa w trybie
+      <strong>„same reguły”</strong> (bez modelu – jak w CI). Model językowy na żywo i podpięcie do skanu przechodzą
+      na sprint 3 – niżej wyniki modelu zapisane z Colaba.</p>
+    <div id="wynik2-alt"></div>
+  </section>
+
+  <section role="tabpanel" id="panel2-fokus" aria-labelledby="tab2-fokus" class="karta" hidden>
+    <p class="opis">Test fokusu w wersji do skanu: limit kroków Tab dopasowany do czasu, zrzuty porównania tylko
+      dla problemów, wynik we wspólnym formacie (źródło „heurystyka”) i mapa fokusu.
+      <label for="s2-max-krokow">Limit kroków Tab:</label>
+      <input type="number" id="s2-max-krokow" min="5" max="80" value="30"></p>
+    <div id="wynik2-fokus"></div>
+    <div class="sekcja">
+      <h3>Porównanie modeli wizyjnych</h3>
+      <p class="opis">Opis zrzutu strony i odczyt tekstu z obrazów – wyniki testów zapisane w <code>docs/wyniki/wizja_*.csv</code>
+        (modele nie są uruchamiane na żywo).</p>
+      <div id="wynik2-wizja"></div>
+    </div>
+  </section>
+
+  <section role="tabpanel" id="panel2-deklaracja" aria-labelledby="tab2-deklaracja" class="karta" hidden>
+    <p class="opis">Wyszukanie deklaracji dostępności, a potem walidator v1: struktura według warunków technicznych
+      (sekcja B checklisty – identyfikatory <code>a11y-*</code>, daty) i treść (sekcja C). Wynik: zgodna / z uwagami / niezgodna.</p>
+    <form class="wiersz" id="s2-przyklad-formularz">
+      <label for="s2-przyklad">Albo zapisany przykład (bez sieci):</label>
+      <select id="s2-przyklad"></select>
+      <button type="submit" class="lekki">Waliduj przykład</button>
+    </form>
+    <div id="wynik2-deklaracja"></div>
+  </section>
+
+  <section role="tabpanel" id="panel2-backend" aria-labelledby="tab2-backend" class="karta" hidden>
+    <p class="opis">Cały przebieg skanu przez <strong>prawdziwe API</strong> (<code>POST /skany</code>) i
+      <strong>prawdziwy worker</strong>: axe-core na każdej podstronie, kroki modułów (fokus na stronie startowej,
+      deklaracja witryny), postęp w trakcie, wyniki i zrzuty z API. Tu działa bez Dockera: baza SQLite i wątek
+      zamiast Celery/Redisa – kod API i workera jest ten sam.
+      <a href="/backend/docs" target="_blank" rel="noopener">Dokumentacja API (Swagger)</a></p>
+    <label for="s2-backend-podstrony">Podstrony (jedna w wierszu, opcjonalnie):</label>
+    <textarea id="s2-backend-podstrony" rows="3"></textarea>
+    <div class="opcje">
+      <button type="button" class="lekki" id="s2-backend-z-crawla">Wstaw adresy z ostatniego crawlingu</button>
+      <label>Najwyżej podstron (ze startową): <input type="number" id="s2-backend-max" min="1" max="10" value="4"></label>
+      <span>Pomiń kroki:</span>
+      <label><input type="checkbox" value="fokus" class="s2-pomin"> fokus</label>
+      <label><input type="checkbox" value="deklaracja" class="s2-pomin"> deklaracja</label>
+    </div>
+    <div id="wynik2-backend"></div>
+  </section>
+  </div>
 </main>
 
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-const zakladki = [...document.querySelectorAll("[role=tab]")];
+const zakladki = [...document.querySelectorAll("#zakladki-s1 [role=tab]")];
 let aktywna = "migawka";
 let trwa = false;
 
@@ -203,6 +322,7 @@ function ustawStatus(html, laduje) {
 }
 
 async function uruchom() {
+  if (window.sprint === 2) return uruchomS2();
   if (trwa) return;
   const nazwa = aktywna;
   const cel = $("#wynik-" + nazwa);
@@ -439,5 +559,6 @@ async function sprawdzBackend() {
 $("#backend-odswiez").addEventListener("click", sprawdzBackend);
 sprawdzBackend();
 </script>
+<script src="/sprint2.js"></script>
 </body>
 </html>

@@ -1,11 +1,12 @@
-"""Strona pokazowa sprintu 1 – narzędzie do prezentacji, NIE część audytora (to nie dashboard F23).
+"""Strona pokazowa sprintów 1 i 2 – narzędzie do prezentacji, NIE część audytora (to nie dashboard F23).
 
 Uruchomienie (w głównym folderze repozytorium, z zainstalowanym projektem):
     python scripts/demo_strona/serwer.py            # otwiera http://localhost:8050 w przeglądarce
     python scripts/demo_strona/serwer.py --port 8060 --bez-przegladarki
 
-Strona tylko WYWOŁUJE istniejące moduły (crawler, skan/axe, fokus, deklaracja) – niczego w nich
-nie zmienia i nic z projektu jej nie importuje. Nie używa bazy, Redisa ani Dockera.
+Strona tylko WYWOŁUJE istniejące moduły (crawler, skan/axe, AI, fokus, deklaracja, API) – niczego w nich
+nie zmienia i nic z projektu jej nie importuje. Nie wymaga bazy, Redisa ani Dockera (zakładka osoby 6
+w sprincie 2 uruchamia API i worker w tym procesie z SQLite – sprint2.py).
 Wyniki zapisuje w demo-wyniki/ (folder jest w .gitignore). Usunięcie folderu scripts/demo_strona/
 usuwa stronę bez wpływu na resztę projektu.
 """
@@ -36,11 +37,14 @@ from pydantic import BaseModel  # noqa: E402
 from audytor.crawler.render import Renderer, RenderError, RenderOptions, RobotsDisallowedError  # noqa: E402
 from audytor.crawler.snapshot import save_snapshot, slug_for_url  # noqa: E402
 
+sys.path.insert(0, str(KATALOG))
+import sprint2  # noqa: E402 – zakładki sprintu 2 (ten sam folder)
+
 WYNIKI = REPO / "demo-wyniki"
 PLIK_ALT = REPO / "docs" / "wyniki" / "alt_wyniki_v3.csv"
 ADRES_BACKENDU = "http://localhost:8000"
 
-app = FastAPI(title="Polski audytor WCAG – pokaz sprintu 1", docs_url=None, redoc_url=None)
+app = FastAPI(title="Polski audytor WCAG – pokaz sprintów 1 i 2", docs_url=None, redoc_url=None)
 _blokada = threading.Lock()   # jedna akcja naraz – jedna przeglądarka, przewidywalne czasy
 _kanal: str | None = None      # None = Chromium z Playwrighta; "msedge" po nieudanym starcie
 
@@ -163,6 +167,11 @@ def strona() -> FileResponse:
     return FileResponse(KATALOG / "strona.html", media_type="text/html; charset=utf-8")
 
 
+@app.get("/sprint2.js")
+def skrypt_sprintu2() -> FileResponse:
+    return FileResponse(KATALOG / "sprint2.js", media_type="text/javascript; charset=utf-8")
+
+
 @app.post("/api/migawka")
 def api_migawka(z: Zadanie) -> dict[str, Any]:
     return _wykonaj(_migawka, z.url)
@@ -221,11 +230,12 @@ def api_backend() -> dict[str, Any]:
 
 
 WYNIKI.mkdir(exist_ok=True)
+sprint2.konfiguruj(app, renderer=_renderer, blokada=_blokada, wyniki=WYNIKI, link=_link, kanal=lambda: _kanal)
 app.mount("/pliki", StaticFiles(directory=WYNIKI), name="pliki")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Strona pokazowa sprintu 1 (http://localhost:8050).")
+    parser = argparse.ArgumentParser(description="Strona pokazowa sprintów 1 i 2 (http://localhost:8050).")
     parser.add_argument("--port", type=int, default=8050)
     parser.add_argument("--bez-przegladarki", action="store_true", help="nie otwieraj strony automatycznie")
     args = parser.parse_args()
