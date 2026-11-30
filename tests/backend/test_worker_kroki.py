@@ -101,14 +101,15 @@ def test_default_steps_have_one_file_per_module():
     assert next(k for k in kroki.podstrony if k.nazwa == "fokus").tylko_startowa
 
 
-def test_default_steps_are_noop_until_modules_are_plugged_in(sesje, skan):
-    # Fokus jest już podpięty (osoba 4, F8) – sprawdza go tests/backend/test_krok_fokus*.py.
+def test_default_steps_save_declaration_for_scan(sesje, skan, udawana_deklaracja):
+    # Fokus (osoba 4) – tests/backend/test_krok_fokus*.py; deklaracja (osoba 5) – test_worker_deklaracja.py.
     status, skan_id = skan(domyslne_kroki(), {"pomin_kroki": ["fokus"]})
     assert status == StatusSkanu.ZAKONCZONY
     with sesje() as sesja:
         s = sesja.get(Skan, skan_id)
-        assert all(len(p.problemy) == 6 and p.fokus is None for p in s.podstrony)
-        assert s.deklaracja is None
+        assert all(p.fokus is None for p in s.podstrony)
+        assert wynik_deklaracji_dict(s)["status"] == "zweryfikowana"
+    assert [url for url, _ in udawana_deklaracja["wywolania"]] == [START]     # raz na skan, od strony startowej
 
 
 def test_page_step_problems_go_to_database_and_wynik_json(sesje, skan, ustawienia):

@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- Wymyślona szkoła. Deklaracja według warunków 2.0, ale z typowymi błędami struktury:
+     powtórzony identyfikator, procedura na <div> zamiast <section>, polskie znaki w identyfikatorze,
+     nadmierne koszty bez a11y-ocena, przeskok h2 -> h4, nagłówek „Przygotowanie deklaracji” zamiast wzoru,
+     brak „Niedostępnych treści” przy stanie „niezgodna”, sporządzona w 2023 r. bez daty przeglądu.
+     Oczekiwany wynik walidatora v1: ocena „niezgodna” (lista błędów: tests/data/deklaracje-oczekiwane.json). -->
+<html lang="pl">
+<head><meta charset="utf-8"><title>Deklaracja dostępności – Szkoła Podstawowa nr 99</title></head>
+<body>
+<main>
+<h1>Deklaracja dostępności</h1>
+<p id="a11y-wstep"><span id="a11y-podmiot">Szkoła Podstawowa nr 99 w Przykładowie</span> zobowiązuje się zapewnić
+dostępność swojej <span id="a11y-zakres">strony internetowej</span> zgodnie z ustawą z dnia 4 kwietnia 2019 r.
+o dostępności cyfrowej stron internetowych i aplikacji mobilnych podmiotów publicznych.</p>
+<p>Adres strony: <a id="a11y-url" href="https://sp99.example.pl/">sp99.example.pl</a>.
+Data publikacji strony: <time id="a11y-data-publikacja" datetime="2023-09-01">1 września 2023 r.</time>
+Data aktualizacji: <time id="a11y-data-aktualizacja" datetime="2023-09-01">1 września 2023 r.</time></p>
+
+<h2>Stan dostępności cyfrowej</h2>
+<p id="a11y-status">Strona internetowa jest niezgodna z załącznikiem do ustawy o dostępności cyfrowej.
+Część treści nie jest dostępna z uwagi na nadmierne koszty.</p>
+
+<h2>Przygotowanie deklaracji</h2>
+<p>Data sporządzenia deklaracji: <time id="a11y-data-sporzadzenie" datetime="2023-09-15">15 września 2023 r.</time></p>
+<h4>Sposób przygotowania</h4>
+<p>Samoocena.</p>
+
+<h2>Informacje zwrotne i dane kontaktowe</h2>
+<p>Kontakt: <span id="a11y-kontakt">sekretariat szkoły</span>,
+<a id="a11y-email" href="mailto:sekretariat@sp99.example.pl">sekretariat@sp99.example.pl</a>,
+<a id="a11y-telefon" href="tel:850000099">85 000 00 99</a>.
+Zastępczy adres: <a id="a11y-email" href="mailto:dyrektor@sp99.example.pl">dyrektor@sp99.example.pl</a>.</p>
+
+<div id="a11y-procedura">
+  <h2>Obsługa wniosków i skarg związanych z dostępnością</h2>
+  <p>Wnioski realizujemy w ciągu 7 dni.</p>
+</div>
+
+<h2>Pozostałe informacje</h2>
+<section id="a11y-architektura">
+  <h3>Dostępność architektoniczna</h3>
+  <p>Szkoła ma windę.</p>
+</section>
+<section id="a11y-komunikacja-informacyjna-pjm">
+  <h3>Dostępność komunikacyjno-informacyjna</h3>
+  <p>Tłumacz PJM po wcześniejszym zgłoszeniu.</p>
+</section>
+<p id="a11y-dostępność-pjm">Informacja w PJM – w przygotowaniu.</p>
+</main>
+</body>
+</html>

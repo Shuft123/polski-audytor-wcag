@@ -61,7 +61,7 @@ Pull request można zmergować dopiero, gdy CI przejdzie i ktoś z zespołu zatw
 - **Skan** (`src/audytor/skan`) – komenda `audytor-scan`: render → axe-core → zapis wyniku; lista podstron i limit tempa dla workera. Instrukcja: [docs/audyt-axe.md](docs/audyt-axe.md).
 - **REST API** (`src/audytor/api`) – FastAPI: `/health`, zlecenie skanu, status, wyniki. Opis: [docs/backend.md](docs/backend.md).
 - **Worker** (`src/audytor/worker`) – Celery: wykonuje skany zlecone przez API i zapisuje wyniki w bazie.
-- **Deklaracja dostępności** (`src/audytor/deklaracja`) – wykrywanie linku do deklaracji (F17), wymogi do walidacji (F18). Instrukcja: [docs/deklaracja.md](docs/deklaracja.md), checklista: [docs/deklaracja-checklista.md](docs/deklaracja-checklista.md).
+- **Deklaracja dostępności** (`src/audytor/deklaracja`) – wykrywanie linku do deklaracji (F17), walidator v1 – identyfikatory `a11y-*` i śródtytuły (F18); oba w przebiegu skanu. Instrukcja: [docs/deklaracja.md](docs/deklaracja.md), checklista: [docs/deklaracja-checklista.md](docs/deklaracja-checklista.md).
 - **AI: ocena tekstu alternatywnego** (`src/audytor/ai`) – reguły + model językowy (Bielik przez Ollamę), komenda `audytor-ai-alt`. Instrukcja: [docs/ai-ocena-alt.md](docs/ai-ocena-alt.md).
 - **Test fokusu** (`src/audytor/fokus`) – przejście stroną klawiszem Tab i ocena widoczności fokusu (WCAG 2.4.7). Instrukcja i wybór modelu wizyjnego: [docs/ai-wizja-fokus.md](docs/ai-wizja-fokus.md).
 

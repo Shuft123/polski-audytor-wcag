@@ -25,6 +25,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager, contextmanager
 from datetime import datetime, timezone
 from functools import lru_cache
+from pathlib import Path
 
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -135,6 +136,7 @@ def wykonaj_skan(
 
     zapisane: set[str] = set()       # final_url zapisanych podstron (dwa adresy mogą przekierować w to samo miejsce)
     sprawdzone: list[WynikStrony] = []
+    startowa: tuple[WynikStrony, Path | None] | None = None   # wynik i migawka strony startowej
     pierwszy_blad: str | None = None
     ctx_skanu: KontekstSkanu | None = None
 
@@ -151,6 +153,11 @@ def wykonaj_skan(
                         yield opened
                 finally:
                     ogranicznik.odwiedzono(url)
+
+            def czekaj(url: str) -> None:
+                # Dla kroków pobierających stronę własnym klientem (np. wyszukiwanie deklaracji).
+                ogranicznik.czekaj(url)
+                ogranicznik.odwiedzono(url)
 
             for url in lista.adresy:
                 folder = None
@@ -174,13 +181,15 @@ def wykonaj_skan(
                 ctx = None
                 if wynik.blad is None:
                     ctx = KontekstPodstrony(
-                        skan_id=skan_id, wynik=wynik, folder=folder, jest_startowa=not sprawdzone,
+                        skan_id=skan_id, wynik=wynik, folder=folder, jest_startowa=url == lista.adresy[0],
                         ustawienia=ustawienia, parametry=parametry, otworz=otworz, pozostalo_s=pozostalo_s,
                     )
                     uruchom_kroki_podstrony(kroki.podstrony, ctx)
                     if folder is not None:
                         zapisz_wynik(wynik, folder)     # wynik.json z problemami dopisanymi przez kroki
                     sprawdzone.append(wynik)
+                    if ctx.jest_startowa:
+                        startowa = (wynik, folder)
                 elif pierwszy_blad is None:
                     pierwszy_blad = wynik.blad
 
@@ -195,6 +204,8 @@ def wykonaj_skan(
                 ctx_skanu = KontekstSkanu(
                     skan_id=skan_id, url_startowy=url_startowy, podstrony=sprawdzone, folder_skanu=folder_skanu,
                     ustawienia=ustawienia, parametry=parametry, otworz=otworz, pozostalo_s=pozostalo_s,
+                    startowa=startowa[0] if startowa else None, folder_startowej=startowa[1] if startowa else None,
+                    czekaj=czekaj,
                 )
                 uruchom_kroki_skanu(kroki.skanu, ctx_skanu)
     except BaseException as exc:  # przeglądarka nie wstała, SoftTimeLimitExceeded, KeyboardInterrupt…

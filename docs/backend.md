@@ -22,6 +22,10 @@ Stan skanu jest w tabeli `skan` (nie w Celery): `oczekuje` → `w_trakcie` → `
 (z `opis_bledu`). Sprint 1 skanuje jedną stronę – `url_startowy`. Wiele podstron (F1) i pełna kolejka
 (F4, ponawianie, limity) – sprint 3, w tym samym zadaniu workera (`src/audytor/worker/zadania.py`).
 
+Od sprintu 2 worker po podstronach sprawdza też **deklarację dostępności** witryny (wyszukanie F17 + walidator F18 v1)
+i zapisuje wynik w tabeli `wynik_deklaracji` – opis: [deklaracja.md](deklaracja.md#deklaracja-w-przebiegu-skanu-sprint-2).
+Błąd tego kroku nie zmienia statusu skanu. Wyłączenie: `"parametry": {"deklaracja": false}`.
+
 ## Endpointy
 
 Pełny opis z przykładami: http://localhost:8000/docs (Swagger) albo `/openapi.json`.

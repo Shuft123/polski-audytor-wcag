@@ -92,7 +92,8 @@ Sklepy nie są podmiotami publicznymi, więc nie muszą mieć deklaracji w rozum
 
 ## Co sprawdza już kod (sprint 1/2), a co zostaje na F18
 
-- **Gotowe:** A1, A2, A5 (wyszukiwanie + meta tag), wstępnie B (lista znalezionych i brakujących obowiązkowych `a11y-*`).
-- **F18 (sprint 3–4):** B w całości (unikalność, `section` przy procedurze/architekturze/komunikacji), C, D1–D2, D4–D5, D7–D8, A3.
+- **Gotowe:** A1, A2, A5 (wyszukiwanie + meta tag).
+- **F18 v1 (sprint 2, `walidacja.py`):** B w całości (obecność z warunkami, unikalność, `section`, przestarzałe i niepoprawne identyfikatory), C1–C13, A3. Opis kodów: [deklaracja.md](deklaracja.md#walidator-v1-f18-sprint-2).
+- **F18 (sprint 3–4):** D1–D2, D4–D5, D7–D8, A4.
 - **„Do weryfikacji” / AI:** D3, D6, D9, D10 (treść opisowa).
 - **F19 (sprint 8):** D3 vs wyniki skanu (deklaruje zgodność, a skan znajduje błędy).

@@ -125,6 +125,7 @@ class Candidate:
     a11y_ids: list[str] = field(default_factory=list)
     http_status: int | None = None
     error: str | None = None
+    html: str | None = field(default=None, repr=False)   # pobrana strona – do walidatora F18, nie do JSON
 
     @property
     def confidence(self) -> float:
@@ -145,10 +146,17 @@ class DeclarationResult:
     warnings: list[str] = field(default_factory=list)
     status: str = STATUS_NONE
 
+    @property
+    def declaration_html(self) -> str | None:
+        """HTML strony deklaracji (gdy była pobrana przy weryfikacji) – wejście walidatora F18."""
+        best = next((c for c in self.candidates if c.url == self.declaration_url), None)
+        return best.html if best is not None else None
+
     def to_dict(self) -> dict:
         data = asdict(self)
         for cand, raw in zip(self.candidates, data["candidates"]):
             raw["confidence"] = cand.confidence
+            raw.pop("html", None)
         return data
 
 
@@ -446,6 +454,24 @@ class BrowserFetcher:
             self._renderer = None
 
 
+class RendererFetcher:
+    """Pobieranie przez już uruchomiony `Renderer` – np. przeglądarkę workera skanu (jedna na cały skan).
+
+    Renderer workera sam sprawdza robots.txt (RobotsDisallowedError), co niczego nie psuje: _PoliteFetcher
+    sprawdza go wcześniej tym samym User-Agentem.
+    """
+
+    def __init__(self, renderer) -> None:
+        self.renderer = renderer
+
+    def __call__(self, url: str) -> tuple[int | None, str, str]:
+        try:
+            with self.renderer.open(url) as opened:
+                return opened.http_status, opened.final_url, opened.page.content()
+        except Exception as exc:  # błędy Playwrighta i crawlera – ujednolicamy do OSError
+            raise OSError(f"przeglądarka: {exc}") from exc
+
+
 class _FallbackFetcher:
     """Najpierw zwykłe pobranie; przy błędzie SSL albo blokadzie botów – przeglądarka."""
 
@@ -516,6 +542,7 @@ def _verify(candidate: Candidate, fetch: Fetcher) -> None:
         return
     if final_url and normalize_url(final_url):
         candidate.url = normalize_url(final_url) or candidate.url
+    candidate.html = html
     candidate.a11y_ids = a11y_ids_in(html)
     candidate.verified = bool(candidate.a11y_ids) or looks_like_declaration(html)
     if candidate.a11y_ids:

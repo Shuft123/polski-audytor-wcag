@@ -53,7 +53,7 @@ class KontekstPodstrony:
     skan_id: int
     wynik: WynikStrony                 # wynik axe-core; kroki dopisują problemy przez dodaj_problemy()
     folder: Path | None                # migawka podstrony: dom.html, screenshot.jpg, meta.json, wynik.json
-    jest_startowa: bool                # pierwsza podstrona skanu (url_startowy)
+    jest_startowa: bool                # strona startowa skanu (url_startowy)
     ustawienia: Ustawienia
     parametry: dict[str, Any]          # parametry skanu z API (POST /skany)
     otworz: Otwieracz                  # ponowne otwarcie strony na żywo (np. test fokusu – Tab po stronie)
@@ -98,6 +98,10 @@ class KontekstSkanu:
     parametry: dict[str, Any]
     otworz: Otwieracz
     pozostalo_s: Callable[[], float]
+    startowa: WynikStrony | None = None          # wynik strony startowej (None – nie udało się jej sprawdzić)
+    folder_startowej: Path | None = None         # migawka strony startowej (dom.html bez ponownego pobierania)
+    # Pauza limitu tempa przed własnym zapytaniem kroku do witryny (ctx.otworz robi ją sam):
+    czekaj: Callable[[str], None] = field(default=lambda _url: None)
 
     # Wynik kroku deklaracji (deklaracja.py), zapisywany przez worker w tabeli wynik_deklaracji:
     deklaracja: dict[str, Any] | None = None     # DeclarationResult.to_dict() (+ opcjonalnie "walidacja")
