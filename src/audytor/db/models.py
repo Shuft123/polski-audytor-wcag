@@ -1,4 +1,4 @@
-"""Model danych v1 (F7): skan -> podstrona -> problem. Diagram ERD: docs/model-danych.md.
+"""Model danych (F7): skan -> podstrona -> problem (+ fokus, deklaracja). Diagram ERD: docs/model-danych.md.
 
 Modele są przenośne między PostgreSQL (docelowo, docker-compose osoby 6) i SQLite (testy, praca
 lokalna): wartości wyliczeniowe trzymamy jako tekst z ograniczeniem CHECK, listy jako JSON.
@@ -11,7 +11,20 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, Enum, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -24,6 +37,21 @@ class StatusSkanu(StrEnum):
     OCZEKUJE = "oczekuje"
     W_TRAKCIE = "w_trakcie"
     ZAKONCZONY = "zakonczony"
+    BLAD = "blad"
+
+
+class StatusPodstrony(StrEnum):
+    """Stan podstrony w skanie (F4, migracja 0003).
+
+    oczekuje  – adres odkryty (crawler / lista podstron), czeka na paczkę skanu,
+    w_trakcie – paczka właśnie ją sprawdza,
+    gotowa    – sprawdzona: wyniki axe i kroków zapisane,
+    blad      – nie udało się jej sprawdzić; powód w `podstrona.blad`.
+    """
+
+    OCZEKUJE = "oczekuje"
+    W_TRAKCIE = "w_trakcie"
+    GOTOWA = "gotowa"
     BLAD = "blad"
 
 
@@ -62,6 +90,13 @@ class Skan(Base):
     zakonczono: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     opis_bledu: Mapped[str | None] = mapped_column(Text)
     parametry: Mapped[dict[str, Any]] = mapped_column(default=dict)   # limity, opcje crawlera itd.
+    # Migracja 0003 (sprint 3):
+    dokumenty: Mapped[list[str]] = mapped_column(                # linki do PDF/DOC… znalezione w witrynie
+        default=list, server_default=text("'[]'")
+    )
+    odkrywanie: Mapped[dict[str, Any] | None] = mapped_column()  # podsumowanie crawlowania (crawl.json bez stron)
+    # Chwila ostatniego zapytania do witryny – limit tempa między zadaniami kolejki (crawler.tempo.RateLimiter).
+    ostatnie_zapytanie: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     podstrony: Mapped[list[Podstrona]] = relationship(
         back_populates="skan", cascade="all, delete-orphan", order_by="Podstrona.id"
@@ -76,21 +111,30 @@ class Skan(Base):
 
 
 class Podstrona(Base):
-    """Jedna sprawdzona podstrona w ramach skanu."""
+    """Jedna podstrona w ramach skanu – odkryta (status oczekuje) albo już sprawdzona."""
 
     __tablename__ = "podstrona"
-    __table_args__ = (UniqueConstraint("skan_id", "url", name="uq_podstrona_skan_url"),)
+    __table_args__ = (
+        UniqueConstraint("skan_id", "url", name="uq_podstrona_skan_url"),
+        Index("ix_podstrona_skan_status", "skan_id", "status"),     # kolejka: „następne oczekujące tego skanu”
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     skan_id: Mapped[int] = mapped_column(ForeignKey("skan.id", ondelete="CASCADE"), index=True)
     url: Mapped[str] = mapped_column(String(2048))              # final_url
     requested_url: Mapped[str] = mapped_column(String(2048))
     http_status: Mapped[int | None]
-    sprawdzono: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    sprawdzono: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # None = jeszcze nie sprawdzona
     migawka: Mapped[str | None] = mapped_column(String(255))    # folder migawki (dom.html, zrzut, meta.json)
     narzedzia: Mapped[dict[str, Any]] = mapped_column(default=dict)
     ostrzezenia: Mapped[list[str]] = mapped_column(default=list)
     blad: Mapped[str | None] = mapped_column(Text)              # podstrona NIE sprawdzona – powód (migracja 0002)
+    # Migracja 0003 (sprint 3):
+    status: Mapped[StatusPodstrony] = mapped_column(
+        _enum(StatusPodstrony, "status_podstrony"), default=StatusPodstrony.GOTOWA, server_default="gotowa"
+    )
+    glebokosc: Mapped[int | None]                               # odkrywanie: 0 = strona startowa
+    znaleziono_na: Mapped[str | None] = mapped_column(String(2048))   # odkrywanie: strona z linkiem
 
     skan: Mapped[Skan] = relationship(back_populates="podstrony")
     problemy: Mapped[list[Problem]] = relationship(

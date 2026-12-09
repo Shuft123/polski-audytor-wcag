@@ -89,7 +89,7 @@ python scripts/rozpoznanie_pdf.py jakis-dokument.pdf      # raport JSON dla jedn
 ## Propozycja wpięcia w projekt (do decyzji)
 1. **Pobieranie:** worker bierze adresy z `links.documents` (tylko PDF, ta sama witryna, robots.txt,
    limit np. 20 MB i 10 dokumentów na skan), pobiera je przez `urllib` z tym samym ograniczaniem tempa
-   (`audytor.skan.Ogranicznik`).
+   (`audytor.crawler.tempo.RateLimiter`).
 2. **Szybkie sprawdzenia (pikepdf)** w nowym module `audytor.pdf` – wyniki jako `Problem`:
    `zrodlo: "heurystyka"`, `regula: "pdf-…"` (np. `pdf-brak-tagow`, `pdf-brak-tytulu`, `pdf-alt-ilustracji`),
    `url_podstrony` = adres PDF-a, `selektor` = ścieżka w drzewie struktury albo `strona 3`.

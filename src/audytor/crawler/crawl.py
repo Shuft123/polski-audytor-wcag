@@ -36,6 +36,7 @@ from urllib.parse import urlsplit
 from .links import is_internal, normalize_url, strip_tracking
 from .render import OpenedPage, PageLinks, Renderer, RenderError, RobotsDisallowedError
 from .snapshot import save_snapshot, slug_for_url
+from .tempo import RateLimiter, crawl_delay_from_renderer  # noqa: F401 – RateLimiter: dawny import stąd
 
 CRAWL_FILE = "crawl.json"
 CRAWL_SCHEMA_VERSION = "1.0"
@@ -169,46 +170,6 @@ def load_crawl(folder: str | Path) -> dict:
     return json.loads((Path(folder) / CRAWL_FILE).read_text(encoding="utf-8"))
 
 
-class RateLimiter:
-    """Limit tempa zapytań na witrynę (F2): między stronami tego samego hosta czeka `delay_s`
-    albo Crawl-delay z robots.txt, jeśli jest większy. Zegar i usypianie można podmienić w testach."""
-
-    def __init__(
-        self,
-        delay_s: float,
-        crawl_delay: Callable[[str], float | None] | None = None,
-        clock: Callable[[], float] = time.monotonic,
-        sleep: Callable[[float], None] = time.sleep,
-    ):
-        self.delay_s = max(delay_s, 0.0)
-        self._crawl_delay = crawl_delay
-        self._clock = clock
-        self._sleep = sleep
-        self._last: dict[str, float] = {}
-
-    @staticmethod
-    def _host(url: str) -> str:
-        return (urlsplit(url).hostname or "").removeprefix("www.")
-
-    def wait_time(self, url: str) -> float:
-        last = self._last.get(self._host(url))
-        if last is None:
-            return 0.0
-        delay = self.delay_s
-        if self._crawl_delay is not None:
-            delay = max(delay, self._crawl_delay(url) or 0.0)
-        return max(delay - (self._clock() - last), 0.0)
-
-    def wait(self, url: str) -> float:
-        pause = self.wait_time(url)
-        if pause > 0:
-            self._sleep(pause)
-        return pause
-
-    def visited(self, url: str) -> None:
-        self._last[self._host(url)] = self._clock()
-
-
 class SiteCrawler:
     """Przechodzi witrynę od strony startowej (BFS) z limitami głębokości, liczby stron i tempa."""
 
@@ -218,14 +179,16 @@ class SiteCrawler:
         options: CrawlOptions | None = None,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
+        limiter: RateLimiter | None = None,
     ):
+        """`limiter` – wspólny limit tempa ze skanem (np. odkrywanie podstron w zadaniu kolejki, które
+        potem zapisuje czas ostatniego zapytania przy skanie). Domyślnie crawler tworzy własny."""
         self.renderer = renderer
         self.options = options or CrawlOptions()
         self._clock = clock
-        robots = renderer.robots
-        self.limiter = RateLimiter(
+        self.limiter = limiter or RateLimiter(
             self.options.delay_s,
-            crawl_delay=(lambda u: robots.policy_for(u).crawl_delay()) if robots else None,
+            crawl_delay=crawl_delay_from_renderer(renderer),
             clock=clock,
             sleep=sleep,
         )

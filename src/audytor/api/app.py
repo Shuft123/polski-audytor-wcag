@@ -223,6 +223,8 @@ def create_app(
         skan = _pobierz_skan(s, skan_id)
         podstrony = []
         for p in skan.podstrony:
+            if p.sprawdzono is None:      # odkryta, jeszcze nie sprawdzona (kolejka) – w /podstrony ze statusem
+                continue
             dane = wynik_podstrony(p).to_dict()
             dane.update(id=p.id, fokus=wynik_fokusu_dict(p), zrzut=_sciezka_zrzutu(ust, p))
             podstrony.append(dane)

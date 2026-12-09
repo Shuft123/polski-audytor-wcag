@@ -1,6 +1,6 @@
-"""Lista podstron skanu i limit tempa zapytań na witrynę (audytor.skan.lista) – bez sieci."""
+"""Lista podstron skanu (audytor.skan.lista) – bez sieci. Limit tempa: tests/crawler/test_tempo.py."""
 
-from audytor.skan import Ogranicznik, lista_podstron
+from audytor.skan import lista_podstron
 from audytor.skan.lista import LIMIT_PODSTRON
 
 START = "https://www.gmina.pl/"
@@ -36,37 +36,3 @@ def test_limit_counts_start_page_and_is_capped():
 def test_no_parameters_means_only_start_page():
     assert lista_podstron(START, None).adresy == [START]
     assert lista_podstron(START, {"podstrony": START + "jedna"}).adresy == [START, START + "jedna"]
-
-
-class _Zegar:
-    def __init__(self):
-        self.t = 100.0
-        self.pauzy = []
-
-    def __call__(self):
-        return self.t
-
-    def spij(self, s):
-        self.pauzy.append(s)
-        self.t += s
-
-
-def test_rate_limit_per_host():
-    zegar = _Zegar()
-    o = Ogranicznik(opoznienie_s=2.0, zegar=zegar, spij=zegar.spij)
-    o.czekaj(START)                       # pierwsza strona – od razu
-    o.odwiedzono(START)
-    zegar.t += 0.5
-    o.czekaj("https://example.com/")      # inna witryna – od razu
-    o.czekaj("https://gmina.pl/a")        # ta sama witryna (bez www.) – reszta z 2 s
-    assert zegar.pauzy == [1.5]
-
-
-def test_crawl_delay_from_robots_wins_when_longer():
-    zegar = _Zegar()
-    o = Ogranicznik(opoznienie_s=1.0, crawl_delay=lambda url: 5.0, zegar=zegar, spij=zegar.spij)
-    o.odwiedzono(START)
-    assert o.pauza(START + "a") == 5.0
-    o2 = Ogranicznik(opoznienie_s=3.0, crawl_delay=lambda url: None, zegar=zegar, spij=zegar.spij)
-    o2.odwiedzono(START)
-    assert o2.pauza(START + "a") == 3.0
