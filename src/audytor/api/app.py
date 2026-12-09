@@ -29,6 +29,7 @@ from audytor.db import (
     Skan,
     StatusSkanu,
     otworz_baze,
+    podsumowanie_witryny,
     wynik_deklaracji_dict,
     wynik_fokusu_dict,
     wynik_podstrony,
@@ -223,10 +224,13 @@ def create_app(
         skan = _pobierz_skan(s, skan_id)
         podstrony = []
         for p in skan.podstrony:
+            if p.sprawdzono is None:      # odkryta, jeszcze nie sprawdzona (kolejka) – w /podstrony ze statusem
+                continue
             dane = wynik_podstrony(p).to_dict()
             dane.update(id=p.id, fokus=wynik_fokusu_dict(p), zrzut=_sciezka_zrzutu(ust, p))
             podstrony.append(dane)
-        return WynikiSkanu(skan=SkanOut.z_bazy(skan), podstrony=podstrony, deklaracja=wynik_deklaracji_dict(skan))
+        return WynikiSkanu(skan=SkanOut.z_bazy(skan), podstrony=podstrony, deklaracja=wynik_deklaracji_dict(skan),
+                           podsumowanie=podsumowanie_witryny(skan))
 
     @app.get("/skany/{skan_id}/podstrony/{podstrona_id}/zrzut", tags=["zrzuty"], response_class=FileResponse,
              responses={200: {"content": {"image/jpeg": {}, "image/png": {}}},

@@ -164,6 +164,7 @@ def test_cli_scan_with_database(site, tmp_path):
     assert proces.returncode == 0, proces.stderr
     assert "Gotowe: 2 z 2" in proces.stdout
     assert "Zapisano w bazie: skan #1, podstron: 2." in proces.stdout
+    assert "Szablon strony (problem na ≥ 2 z 2 podstron)" in proces.stdout   # sprint 3: podsumowanie witryny
 
     dane = json.loads((tmp_path / "wyniki" / "127-0-0-1_poprawna-html" / "wynik.json").read_text(encoding="utf-8"))
     assert dane["podsumowanie"]["wg_statusu"]["blad"] == 0

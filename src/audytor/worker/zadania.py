@@ -6,9 +6,11 @@ Przebieg (sprint 2 – lista podstron, F6):
 
 Lista podstron: `url_startowy` + `parametry["podstrony"]` (tylko ta sama witryna, limit `max_podstron`) –
 `audytor.skan.lista_podstron`. Jedna przeglądarka na cały skan; między podstronami tej samej witryny
-pauza `AUDYTOR_OPOZNIENIE_S` albo Crawl-delay z robots.txt. Podstrona, której nie udało się sprawdzić
-(robots.txt, timeout), jest zapisywana z polem `blad` – skan idzie dalej. Każda podstrona trafia do bazy
-od razu, więc API pokazuje postęp w trakcie skanu.
+pauza `AUDYTOR_OPOZNIENIE_S` albo Crawl-delay z robots.txt – wspólny z crawlerem `RateLimiter`
+(`audytor.crawler.tempo`). Chwila ostatniego zapytania trafia do `skan.ostatnie_zapytanie`, więc pauza
+działa też między zadaniami tego samego skanu (paczki kolejki, docs/kolejka.md). Podstrona, której nie
+udało się sprawdzić (robots.txt, timeout), jest zapisywana z polem `blad` – skan idzie dalej. Każda
+podstrona trafia do bazy od razu, więc API pokazuje postęp w trakcie skanu.
 
 Po axe-core każdej podstrony worker uruchamia kroki modułów (alt, fokus), a na końcu kroki skanu
 (deklaracja) – punkty podpięcia w `audytor.worker.kroki`, każdy moduł w osobnym pliku.
@@ -38,8 +40,8 @@ from audytor.db import (
     zapisz_wynik_deklaracji,
     zapisz_wynik_fokusu,
 )
-from audytor.skan import Ogranicznik, lista_podstron, skanuj_strone
-from audytor.skan.lista import crawl_delay_z_renderera
+from audytor.crawler.tempo import RateLimiter, crawl_delay_from_renderer
+from audytor.skan import lista_podstron, skanuj_strone
 from audytor.ustawienia import Ustawienia
 from audytor.wyniki import WynikStrony, teraz_utc, zapisz_wynik
 
@@ -86,6 +88,18 @@ def _nieudana(url: str, opis: str) -> WynikStrony:
     return WynikStrony(url=url, requested_url=url, sprawdzono=teraz_utc(), blad=opis)
 
 
+def _utc(czas: datetime) -> datetime:
+    # SQLite oddaje czas bez strefy – zapisujemy UTC, więc brak strefy = UTC.
+    return czas if czas.tzinfo else czas.replace(tzinfo=timezone.utc)
+
+
+def _zapamietaj_zapytanie(skan: Skan, limiter: RateLimiter, url: str) -> None:
+    """Chwila ostatniego zapytania do witryny → `skan.ostatnie_zapytanie` (limit tempa w kolejnym zadaniu)."""
+    chwila = limiter.last_visit(url)
+    if chwila is not None:
+        skan.ostatnie_zapytanie = datetime.fromtimestamp(chwila, timezone.utc)
+
+
 def _oznacz_blad(sesje: sessionmaker[Session], skan_id: int, opis: str) -> None:
     with sesje() as sesja:
         skan = sesja.get(Skan, skan_id)
@@ -124,6 +138,7 @@ def wykonaj_skan(
         url_startowy = skan.url_startowy
         parametry = dict(skan.parametry or {})
         lista = lista_podstron(url_startowy, parametry)
+        ostatnie_zapytanie = skan.ostatnie_zapytanie
 
     kroki = (kroki if kroki is not None else domyslne_kroki()).bez(parametry.get("pomin_kroki") or [])
     for uwaga in lista.pominiete:
@@ -142,36 +157,39 @@ def wykonaj_skan(
 
     try:
         with renderer(ustawienia) as r:
-            ogranicznik = Ogranicznik(ustawienia.opoznienie_s, crawl_delay_z_renderera(r), spij=spij)
+            # Zegar ścienny (time.time), bo chwila ostatniego zapytania jest przenoszona przez bazę między zadaniami.
+            limiter = RateLimiter(ustawienia.opoznienie_s, crawl_delay_from_renderer(r), clock=time.time, sleep=spij)
+            if ostatnie_zapytanie is not None:
+                limiter.visited(url_startowy, at=_utc(ostatnie_zapytanie).timestamp())
 
             @contextmanager
             def otworz(url: str):
                 # Dla kroków: ta sama przeglądarka i ten sam limit tempa co skan podstron.
-                ogranicznik.czekaj(url)
+                limiter.wait(url)
                 try:
                     with r.open(url) as opened:
                         yield opened
                 finally:
-                    ogranicznik.odwiedzono(url)
+                    limiter.visited(url)
 
             def czekaj(url: str) -> None:
                 # Dla kroków pobierających stronę własnym klientem (np. wyszukiwanie deklaracji).
-                ogranicznik.czekaj(url)
-                ogranicznik.odwiedzono(url)
+                limiter.wait(url)
+                limiter.visited(url)
 
             for url in lista.adresy:
                 folder = None
                 if pozostalo_s() <= 0:
                     wynik = _nieudana(url, f"Nie sprawdzono – przekroczony czas skanu ({budzet_s:.0f} s)")
                 else:
-                    ogranicznik.czekaj(url)
+                    limiter.wait(url)
                     try:
                         wynik, folder = skanuj_strone(r, url, folder_skanu)
                     except Exception as exc:   # jedna zepsuta podstrona nie przerywa skanu
                         log.warning("Skan #%s: podstrona %s nie sprawdzona: %s", skan_id, url, exc)
                         wynik = _nieudana(url, _opis_wyjatku(exc))
                     finally:
-                        ogranicznik.odwiedzono(url)
+                        limiter.visited(url)
 
                 if wynik.url in zapisane:
                     log.info("Skan #%s: %s to ta sama strona co już sprawdzona (%s)", skan_id, url, wynik.url)
@@ -194,10 +212,12 @@ def wykonaj_skan(
                     pierwszy_blad = wynik.blad
 
                 with sesje() as sesja:
-                    podstrona = zapisz_podstrone(sesja, sesja.get(Skan, skan_id), wynik)
-                    if ctx is not None and ctx.fokus is not None:
+                    skan = sesja.get(Skan, skan_id)
+                    podstrona = zapisz_podstrone(sesja, skan, wynik)
+                    if podstrona is not None and ctx is not None and ctx.fokus is not None:
                         zapisz_wynik_fokusu(sesja, podstrona, ctx.fokus,
                                             limit_krokow=ctx.fokus_limit_krokow, mapa=ctx.fokus_mapa)
+                    _zapamietaj_zapytanie(skan, limiter, url_startowy)
                     sesja.commit()
 
             if sprawdzone and kroki.skanu:
@@ -222,6 +242,7 @@ def wykonaj_skan(
         skan = sesja.get(Skan, skan_id)
         if ctx_skanu is not None and ctx_skanu.deklaracja is not None:
             zapisz_wynik_deklaracji(sesja, skan, ctx_skanu.deklaracja, sprawdzono=ctx_skanu.deklaracja_sprawdzono)
+        _zapamietaj_zapytanie(skan, limiter, url_startowy)
         skan.status = StatusSkanu.ZAKONCZONY
         skan.zakonczono = _teraz()
         sesja.commit()

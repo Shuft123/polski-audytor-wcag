@@ -8,7 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator
 
 from audytor.crawler.links import normalize_url
-from audytor.db import Podstrona, Skan, StatusSkanu
+from audytor.db import Podstrona, Skan, StatusPodstrony, StatusSkanu
 from audytor.skan.lista import DOMYSLNIE_MAX_PODSTRON, LIMIT_PODSTRON, lista_podstron
 from audytor.worker.kroki import NAZWY_KROKOW
 
@@ -103,7 +103,8 @@ class SkanOut(BaseModel):
     zakonczono: datetime | None
     opis_bledu: str | None
     parametry: dict[str, Any]
-    planowane_podstrony: int = Field(description="Ile podstron skan sprawdzi (strona startowa + podane, po limicie).")
+    planowane_podstrony: int = Field(description="Ile podstron skan sprawdzi (strona startowa + podane, po limicie; "
+                                                 "w trybie z odkrywaniem – liczba odkrytych).")
     liczba_podstron: int = Field(description="Ile podstron już przetworzono (także z błędem) – postęp skanu.")
     podstrony_z_bledem: int
     liczba_problemow: int
@@ -122,8 +123,10 @@ class SkanOut(BaseModel):
             zakonczono=_utc(skan.zakonczono),
             opis_bledu=skan.opis_bledu,
             parametry=parametry,
-            planowane_podstrony=len(lista.adresy),
-            liczba_podstron=len(skan.podstrony),
+            # Podstrony odkryte, ale jeszcze nie sprawdzone (status oczekuje / w_trakcie, migracja 0003) są już
+            # w tabeli – liczą się do planu, nie do postępu.
+            planowane_podstrony=max(len(lista.adresy), len(skan.podstrony)),
+            liczba_podstron=sum(1 for p in skan.podstrony if p.sprawdzono is not None),
             podstrony_z_bledem=sum(1 for p in skan.podstrony if p.blad),
             liczba_problemow=sum(len(p.problemy) for p in skan.podstrony),
             uwagi=lista.pominiete,
@@ -137,7 +140,8 @@ class PodstronaOut(BaseModel):
     url: str
     requested_url: str
     http_status: int | None
-    sprawdzono: datetime
+    status: StatusPodstrony = Field(description="oczekuje | w_trakcie | gotowa | blad (migracja 0003).")
+    sprawdzono: datetime | None = Field(description="None – podstrona odkryta, jeszcze nie sprawdzona.")
     blad: str | None
     liczba_problemow: int
     ostrzezenia: list[str]
@@ -152,6 +156,7 @@ class PodstronaOut(BaseModel):
             url=podstrona.url,
             requested_url=podstrona.requested_url,
             http_status=podstrona.http_status,
+            status=podstrona.status,
             sprawdzono=_utc(podstrona.sprawdzono),
             blad=podstrona.blad,
             liczba_problemow=len(podstrona.problemy),
@@ -170,6 +175,11 @@ class WynikiSkanu(BaseModel):
     )
     deklaracja: dict[str, Any] | None = Field(
         description="Wynik wyszukania i walidacji deklaracji dostępności witryny (null – nie sprawdzano)."
+    )
+    podsumowanie: dict[str, Any] = Field(
+        description="Podsumowanie witryny: problemy powtarzające się na wielu podstronach (nagłówek, menu, stopka) "
+                    "zgrupowane w `szablon`, liczniki problemów razem / z szablonu / unikalnych "
+                    "(docs/kontrakt-danych.md, sekcja 2.7)."
     )
 
 

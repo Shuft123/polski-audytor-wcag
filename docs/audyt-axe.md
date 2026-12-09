@@ -78,7 +78,7 @@ W PowerShellu łatwiej przez Swaggera: http://localhost:8000/docs → `POST /ska
 Jak działa (`audytor.worker.zadania.wykonaj_skan`):
 - **Jedna przeglądarka na cały skan**; podstrony po kolei, strona startowa pierwsza.
 - **Limit tempa na witrynę:** między podstronami tej samej witryny pauza `AUDYTOR_OPOZNIENIE_S` (1 s)
-  albo Crawl-delay z robots.txt, jeśli jest większy (`audytor.skan.Ogranicznik`). robots.txt jest sprawdzany
+  albo Crawl-delay z robots.txt, jeśli jest większy (`RateLimiter` z `audytor.crawler.tempo`, wspólny z crawlerem; od sprintu 3 pamiętany między zadaniami w `skan.ostatnie_zapytanie`). robots.txt jest sprawdzany
   dla **każdej** podstrony (robi to crawler przy otwieraniu strony).
 - **Błąd jednej podstrony nie przerywa skanu.** Podstrona zablokowana w robots.txt albo niewczytana w limicie
   czasu trafia do bazy z polem `blad` (w API: `"blad": "Pominięto zgodnie z robots.txt – …"`), bez problemów.
@@ -97,6 +97,28 @@ Z wiersza poleceń kilka podstron sprawdza też `audytor-scan` (bez bazy albo z 
 ```
 python -m audytor.skan https://www.wasilkow.pl/ https://www.wasilkow.pl/kontakt --db sqlite:///audytor.db
 ```
+
+## Problemy z szablonu strony (sprint 3)
+
+Przy skanie wielu podstron ten sam błąd w nagłówku, menu albo stopce pojawia się na każdej z nich. Podsumowanie
+witryny łączy go w jedną grupę – opis formatu: [kontrakt danych, sekcja 2.7](kontrakt-danych.md).
+
+- **API:** `GET /skany/{id}/wyniki` → `podsumowanie` (`szablon` – grupy, `problemy` – liczniki, `podstrony` – ile
+  problemów własnych ma każda podstrona).
+- **Wiersz poleceń:** `audytor-scan` z kilkoma adresami wypisuje na końcu grupy szablonu:
+
+  ```
+  Szablon strony (problem na ≥ 3 z 5 podstron): 5 grup, 23 z 309 wystąpień; po zgrupowaniu 291 pozycji.
+        5 podstron  krytyczna   image-alt              .YouTubeLogo > img
+        5 podstron  powazna     color-contrast         .component-content > p
+  ```
+- **Z kodu:** `audytor.wyniki.podsumuj_witryne(lista_wynikow, udzial=0.5)` albo `audytor.db.podsumowanie_witryny(skan)`.
+
+Na pięciu migawkach wasilkow.pl grupy to m.in. logo YouTube w stopce bez tekstu alternatywnego, stopka
+„© 2026. Urząd Miejski…” i belka funduszy UE; na stronie logowania 5 z 6 problemów to szablon.
+
+Do wyboru podstron o **innym** szablonie (np. test fokusu w trybie „witryna”, osoba 4) można użyć
+`podstrony[]`: podstrony z dużą liczbą `unikalne` mają własną treść, a te z grup szablonu – wspólny układ.
 
 ## Znane ograniczenia
 
