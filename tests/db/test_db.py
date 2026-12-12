@@ -79,10 +79,23 @@ def test_invalid_status_is_rejected(sesje, wynik):
             sesja.flush()
 
 
-def test_same_page_twice_in_scan_is_rejected(sesje, wynik):
+def test_same_page_twice_in_scan_is_saved_once(sesje, wynik):
+    # sprint 3: drugi wynik dla tego samego adresu końcowego (np. przekierowanie) jest pomijany
     with sesje() as sesja:
+        skan = zapisz_skan(sesja, [wynik, wynik], url_startowy=URL)
+        sesja.commit()
+        assert [p.url for p in skan.podstrony] == [URL]
+
+
+def test_unique_url_still_enforced_by_database(sesje, wynik):
+    from audytor.db import Podstrona
+
+    with sesje() as sesja:
+        skan = zapisz_skan(sesja, [wynik], url_startowy=URL)
+        sesja.commit()
+        sesja.add(Podstrona(skan_id=skan.id, url=URL, requested_url=URL, narzedzia={}, ostrzezenia=[]))
         with pytest.raises(IntegrityError):
-            zapisz_skan(sesja, [wynik, wynik], url_startowy=URL)
+            sesja.commit()
 
 
 def test_deleting_scan_deletes_pages_and_problems(sesje, wynik):

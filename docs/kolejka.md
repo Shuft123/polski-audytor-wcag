@@ -38,7 +38,8 @@ flowchart LR
    `max_retries=2`, `retry_backoff`. Ponowienie pomija podstrony już zapisane, bo podstrona jest
    unikalna w skanie (`uq_podstrona_skan_url`).
 3. **Limit tempa między workerami.** Paczki jednej witryny idą łańcuchem (`chain`), czyli po kolei,
-   więc limit tempa z `Ogranicznik` nadal wystarcza. Równolegle działają skany różnych witryn.
+   a limit tempa to wspólny `RateLimiter` (`audytor.crawler.tempo`) z chwilą ostatniego zapytania zapisaną
+   w `skan.ostatnie_zapytanie` (sprint 3) – pauza obowiązuje też między paczkami. Równolegle działają skany różnych witryn.
    ❓ Alternatywa to wspólny limit w Redisie (`SET host NX PX delay`), który pozwoliłby na
    równoległość w obrębie witryny, ale to więcej kodu i ryzyko przeciążenia małych serwerów gmin.
 4. **Zakończenie.** `zakoncz_skan` (ostatnie ogniwo łańcucha) uruchamia kroki skanu (deklaracja)
@@ -52,9 +53,10 @@ flowchart LR
   działać już podczas crawlowania (jedno wczytanie strony zamiast dwóch). Propozycja: w sprincie 3
   dwa przejścia (odkrywanie, potem skan paczek), bo to prostsze, daje paczki z ponawianiem i postęp
   z góry znany. Jedno przejście wrócić rozważyć jako optymalizację.
-- ❓ **Format listy.** Czy zadanie odkrywania zapisuje `crawl.json` (sekcja 1.7 kontraktu) w folderze
-  skanu, czy tylko adresy w bazie? Propozycja: oba – plik do diagnostyki, a adresy w bazie jako
-  podstrony ze statusem „oczekuje”. Wymaga migracji 0003, czyli nowej kolumny `podstrona.status`.
+- ✅ **Format listy (sprint 3, osoba 2).** Oba: `crawl.json` w folderze skanu do diagnostyki, a w bazie
+  odkryte adresy jako podstrony ze statusem `oczekuje` – migracja 0003 i funkcje `zapisz_odkrywanie`,
+  `podstrony_do_sprawdzenia`, `oznacz_w_trakcie`, `zapisz_podstrone` ([model-danych.md](model-danych.md)).
+  API już liczy postęp tylko ze sprawdzonych podstron i pokazuje `status` w `/podstrony`.
 - ❓ **Limity domyślne** dla trybu „witryna”: głębokość 2, do 100 podstron? Twarde limity: 500
   stron w crawlerze i 50 w obecnej liście.
 - ❓ Czy strona startowa przekierowująca na inną witrynę (np. `gmina.pl` → `bip.gmina.pl`) zmienia

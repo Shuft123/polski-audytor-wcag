@@ -12,14 +12,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from audytor.wyniki import Problem as ProblemWynik
 from audytor.wyniki import WynikStrony
 
-from .models import Base, Podstrona, Problem, Skan, StatusSkanu, WynikDeklaracji, WynikFokusu
+from .models import Base, Podstrona, Problem, Skan, StatusPodstrony, StatusSkanu, WynikDeklaracji, WynikFokusu
 
 
 def _czas(iso: str) -> datetime:
@@ -98,22 +98,109 @@ def problem_z_bazy(problem: Problem, url_podstrony: str) -> ProblemWynik:
     )
 
 
-def zapisz_podstrone(sesja: Session, skan: Skan, wynik: WynikStrony) -> Podstrona:
-    """Dodaje do skanu podstronę z jej problemami (bez commit – o tym decyduje wywołujący)."""
-    podstrona = Podstrona(
-        url=wynik.url,
-        requested_url=wynik.requested_url,
-        http_status=wynik.http_status,
-        sprawdzono=_czas(wynik.sprawdzono),
-        migawka=wynik.migawka,
-        narzedzia=dict(wynik.narzedzia),
-        ostrzezenia=list(wynik.ostrzezenia),
-        blad=wynik.blad,
-        problemy=[problem_do_bazy(p) for p in wynik.problemy],
-    )
-    skan.podstrony.append(podstrona)
+def zapisz_podstrone(sesja: Session, skan: Skan, wynik: WynikStrony) -> Podstrona | None:
+    """Zapisuje wynik sprawdzenia podstrony (bez commit – o tym decyduje wywołujący).
+
+    Jeśli podstrona była już odkryta (wiersz ze statusem `oczekuje` / `w_trakcie` dla tego adresu –
+    `wynik.requested_url` albo `wynik.url`), wiersz jest uzupełniany; inaczej powstaje nowy.
+    Status: `gotowa`, a gdy `wynik.blad` – `blad`.
+
+    Zwraca None, gdy adres końcowy (`wynik.url`) ma już inna, sprawdzona podstrona tego skanu – np. dwa adresy
+    przekierowują na tę samą stronę. Wtedy wiersz oczekujący na ten adres jest usuwany (to nie osobna strona).
+    """
+    sesja.flush()
+    oczekujaca = _oczekujaca(skan, wynik)
+    juz_jest = next((p for p in skan.podstrony if p.url == wynik.url and p is not oczekujaca), None)
+    if juz_jest is not None:
+        if oczekujaca is not None:
+            skan.podstrony.remove(oczekujaca)
+            sesja.flush()
+        return None
+
+    podstrona = oczekujaca or Podstrona()
+    podstrona.url = wynik.url
+    podstrona.requested_url = wynik.requested_url
+    podstrona.http_status = wynik.http_status
+    podstrona.sprawdzono = _czas(wynik.sprawdzono)
+    podstrona.migawka = wynik.migawka
+    podstrona.narzedzia = dict(wynik.narzedzia)
+    podstrona.ostrzezenia = list(wynik.ostrzezenia)
+    podstrona.blad = wynik.blad
+    podstrona.status = StatusPodstrony.BLAD if wynik.blad else StatusPodstrony.GOTOWA
+    podstrona.problemy = [problem_do_bazy(p) for p in wynik.problemy]
+    if oczekujaca is None:
+        skan.podstrony.append(podstrona)
     sesja.flush()
     return podstrona
+
+
+def _oczekujaca(skan: Skan, wynik: WynikStrony) -> Podstrona | None:
+    adresy = {wynik.requested_url, wynik.url}
+    return next((p for p in skan.podstrony
+                 if p.status in NIESPRAWDZONE and (p.url in adresy or p.requested_url in adresy)), None)
+
+
+# --- kolejka: odkryte adresy i paczki (migracja 0003, docs/kolejka.md) ----------------------------------
+
+NIESPRAWDZONE = (StatusPodstrony.OCZEKUJE, StatusPodstrony.W_TRAKCIE)
+
+
+def dodaj_odkryte(sesja: Session, skan: Skan, adresy: Iterable[str | dict[str, Any]]) -> int:
+    """Dodaje do skanu odkryte, jeszcze nie sprawdzone podstrony (status `oczekuje`). Zwraca ile dodano.
+
+    Element listy to adres albo słownik `{"url", "depth"?, "found_on"?}` – np. strona z `crawl.json`
+    (wtedy liczy się `final_url`, jeśli jest). Adresy już obecne w skanie są pomijane.
+    """
+    znane = {p.url for p in skan.podstrony} | {p.requested_url for p in skan.podstrony}
+    dodane = 0
+    for element in adresy:
+        if isinstance(element, str):
+            url, glebokosc, znaleziono_na = element, None, None
+        else:
+            url = element.get("final_url") or element["url"]
+            glebokosc, znaleziono_na = element.get("depth"), element.get("found_on")
+        if url in znane:
+            continue
+        znane.add(url)
+        skan.podstrony.append(Podstrona(
+            url=url, requested_url=url, status=StatusPodstrony.OCZEKUJE, sprawdzono=None,
+            narzedzia={}, ostrzezenia=[], glebokosc=glebokosc, znaleziono_na=znaleziono_na,
+        ))
+        dodane += 1
+    sesja.flush()
+    return dodane
+
+
+def zapisz_odkrywanie(sesja: Session, skan: Skan, crawl: dict[str, Any]) -> int:
+    """Zapisuje wynik odkrywania podstron – słownik jak `crawl.json` (`CrawlResult.to_dict()`, osoba 1).
+
+    Strony `ok` z HTTP < 400 trafiają do skanu jako podstrony `oczekuje` (z głębokością i stroną, na której
+    znaleziono link), linki do dokumentów – do `skan.dokumenty`, a podsumowanie (bez listy stron) – do
+    `skan.odkrywanie`. Zwraca liczbę dodanych podstron.
+    """
+    strony = [p for p in crawl.get("pages", [])
+              if p.get("status") == "ok" and (p.get("http_status") or 200) < 400]
+    dokumenty = list(dict.fromkeys([*skan.dokumenty, *crawl.get("documents", [])]))
+    skan.dokumenty = dokumenty
+    skan.odkrywanie = {k: v for k, v in crawl.items() if k not in ("pages", "documents")}
+    return dodaj_odkryte(sesja, skan, strony)
+
+
+def podstrony_do_sprawdzenia(sesja: Session, skan_id: int, limit: int | None = None) -> list[Podstrona]:
+    """Następne podstrony skanu do sprawdzenia – `oczekuje` oraz `w_trakcie` (przerwane, np. po padnięciu
+    workera – ponowienie paczki je dokończy), w kolejności odkrycia."""
+    zapytanie = (select(Podstrona)
+                 .where(Podstrona.skan_id == skan_id, Podstrona.status.in_(NIESPRAWDZONE))
+                 .order_by(Podstrona.id))
+    if limit is not None:
+        zapytanie = zapytanie.limit(limit)
+    return list(sesja.scalars(zapytanie))
+
+
+def oznacz_w_trakcie(sesja: Session, podstrony: Iterable[Podstrona]) -> None:
+    for p in podstrony:
+        p.status = StatusPodstrony.W_TRAKCIE
+    sesja.flush()
 
 
 def zapisz_skan(
@@ -141,7 +228,12 @@ def zapisz_skan(
 
 
 def wynik_podstrony(podstrona: Podstrona) -> WynikStrony:
-    """Odtwarza `WynikStrony` (format wynik.json) z rekordu w bazie – np. dla API albo raportu PDF."""
+    """Odtwarza `WynikStrony` (format wynik.json) z rekordu w bazie – np. dla API albo raportu PDF.
+
+    Tylko dla podstron sprawdzonych (status `gotowa` / `blad`); dla oczekujących – ValueError.
+    """
+    if podstrona.sprawdzono is None:
+        raise ValueError(f"Podstrona {podstrona.url} nie jest jeszcze sprawdzona (status {podstrona.status})")
     return WynikStrony(
         url=podstrona.url,
         requested_url=podstrona.requested_url,

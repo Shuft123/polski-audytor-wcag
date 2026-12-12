@@ -1,6 +1,6 @@
-# Model danych (v1 + sprint 2)
+# Model danych (v1 + sprinty 2 i 3)
 
-Model danych wyników audytu (F7; sprint 1, rozszerzony w sprincie 2 – migracja 0002). Kod: `src/audytor/db/models.py`, format wymiany między
+Model danych wyników audytu (F7; sprint 1, rozszerzony w sprintach 2 i 3 – migracje 0002 i 0003). Kod: `src/audytor/db/models.py`, format wymiany między
 modułami: [kontrakt-danych.md](kontrakt-danych.md), sekcja 2.
 
 ## Diagram ERD
@@ -21,6 +21,9 @@ erDiagram
         timestamptz zakonczono "NULL"
         text opis_bledu "NULL"
         jsonb parametry "limity, opcje crawlera"
+        jsonb dokumenty "linki do PDF/DOC (sprint 3)"
+        jsonb odkrywanie "podsumowanie crawlowania, NULL (sprint 3)"
+        timestamptz ostatnie_zapytanie "limit tempa między zadaniami, NULL (sprint 3)"
     }
 
     PODSTRONA {
@@ -29,11 +32,14 @@ erDiagram
         string url "final_url, unikalny w skanie"
         string requested_url
         int http_status "NULL"
-        timestamptz sprawdzono
+        timestamptz sprawdzono "NULL = jeszcze nie sprawdzona (sprint 3)"
         string migawka "folder migawki, NULL"
         jsonb narzedzia "wersje axe-core, audytora, modeli AI"
         jsonb ostrzezenia
         text blad "NULL = sprawdzona; inaczej powód (sprint 2)"
+        string status "oczekuje | w_trakcie | gotowa | blad (sprint 3)"
+        int glebokosc "odkrywanie, NULL (sprint 3)"
+        string znaleziono_na "odkrywanie, NULL (sprint 3)"
     }
 
     PROBLEM {
@@ -90,8 +96,8 @@ erDiagram
 
 | Tabela | Co przechowuje | Uwagi |
 |---|---|---|
-| `skan` | Jedno zlecenie skanu witryny. | `status` to statusy kolejki z F4. `parametry` – opcje, z jakimi skan uruchomiono (głębokość, limit stron itd.). |
-| `podstrona` | Jedna podstrona w skanie. | Odpowiada plikowi `wynik.json` bez listy problemów. `url` = `final_url` z migawki. `blad` (sprint 2) – podstrony nie udało się sprawdzić (robots.txt, timeout); wtedy nie ma problemów. |
+| `skan` | Jedno zlecenie skanu witryny. | `status` to statusy kolejki z F4. `parametry` – opcje, z jakimi skan uruchomiono (głębokość, limit stron itd.). Sprint 3: `dokumenty` – linki do PDF/DOC… z całej przejrzanej witryny (pod audyt dokumentów), `odkrywanie` – podsumowanie crawlowania (`crawl.json` bez listy stron), `ostatnie_zapytanie` – kiedy ostatnio pytaliśmy witrynę (limit tempa między zadaniami kolejki). |
+| `podstrona` | Jedna podstrona w skanie – odkryta albo już sprawdzona. | Odpowiada plikowi `wynik.json` bez listy problemów. `url` = `final_url` z migawki. `blad` (sprint 2) – podstrony nie udało się sprawdzić (robots.txt, timeout); wtedy nie ma problemów. Sprint 3: `status` (niżej), `glebokosc` i `znaleziono_na` – skąd crawler wziął adres; u odkrytych, jeszcze nie sprawdzonych `sprawdzono` jest puste. |
 | `problem` | Jeden wykryty problem (axe, AI albo heurystyka). | Pola 1:1 z `Problem` z kontraktu (sekcja 2). `klucz` = pole `id` z `wynik.json`. |
 | `wynik_fokusu` | Pełny wynik testu fokusu podstrony (F8, osoba 4). | Sprint 2. 1:1 z podstroną. Problemy z testu są **też** w tabeli `problem` (`zrodlo = "heurystyka"`); tu zostają kroki Tab i podsumowanie – do mapy fokusu w raporcie. |
 | `wynik_deklaracji` | Wynik wyszukania (F17) i walidacji (F18) deklaracji dostępności (osoba 5). | Sprint 2. 1:1 ze skanem – deklaracja dotyczy witryny, nie podstrony. `walidacja` – wynik walidatora v1 (`WynikWalidacji.to_dict()`, opis w [deklaracja.md](deklaracja.md#walidator-v1-f18-sprint-2)) albo `{"wykonano": false, "powod": …}`. `status` może mieć też wartość `blad_sprawdzenia` (wyjątek przy sprawdzaniu – skan i tak się kończy). |
@@ -116,6 +122,23 @@ erDiagram
 - **Stały `klucz` problemu** (skrót z adresu, źródła, reguły i selektora) – ten sam problem w kolejnym skanie
   ma ten sam klucz. Przyda się do wykrywania zmian między skanami (F5) i do cache wyników AI (F15).
 - **Usuwanie kaskadowe:** usunięcie skanu usuwa jego podstrony, problemy, wyniki fokusu i deklaracji.
+- **Status podstrony (sprint 3)** – kolejka (F4, [kolejka.md](kolejka.md)) najpierw zapisuje odkryte adresy, potem
+  sprawdza je w paczkach, więc podstrona istnieje, zanim ma wyniki:
+
+  | `status` | Znaczenie | `sprawdzono` | Kto ustawia |
+  |---|---|---|---|
+  | `oczekuje` | odkryta, czeka na paczkę | NULL | `zapisz_odkrywanie` / `dodaj_odkryte` |
+  | `w_trakcie` | paczka ją sprawdza (po padnięciu workera ponowienie ją dokończy) | NULL | `oznacz_w_trakcie` |
+  | `gotowa` | sprawdzona – wyniki axe i kroków zapisane | czas | `zapisz_podstrone` |
+  | `blad` | nie udało się sprawdzić, powód w `blad` | czas | `zapisz_podstrone` |
+
+  Skan listy podstron ze sprintu 2 (bez odkrywania) od razu zapisuje podstrony jako `gotowa` / `blad`.
+  Gdy adres oczekujący okazuje się przekierowaniem na stronę już sprawdzoną, wiersz oczekujący jest usuwany –
+  to nie osobna strona (`zapisz_podstrone` zwraca wtedy `None`).
+- **Limit tempa między zadaniami (sprint 3)** – `RateLimiter` (wspólny z crawlerem, `audytor.crawler.tempo`)
+  pamięta ostatnie zapytanie tylko w pamięci procesu. Gdy skan to kilka zadań (odkrywanie, paczki), worker zapisuje
+  chwilę ostatniego zapytania w `skan.ostatnie_zapytanie`, a następne zadanie odtwarza ją
+  (`limiter.visited(url, at=…)`), więc pauza i Crawl-delay z robots.txt obowiązują też na styku zadań.
 - **Czasy w UTC** (`timestamptz`), jak `fetched_at` w migawkach.
 
 ## Użycie
@@ -144,11 +167,27 @@ sesja.commit()
 wynik_fokusu_dict(podstrona), wynik_deklaracji_dict(skan)     # odczyt dla API i raportu (None = nie sprawdzano)
 ```
 
+Kolejka paczek (sprint 3, osoba 6) – funkcje z migracji 0003:
+
+```python
+from audytor.db import zapisz_odkrywanie, podstrony_do_sprawdzenia, oznacz_w_trakcie, zapisz_podstrone
+
+# zadanie odkryj_podstrony – po SiteCrawler.crawl(...):
+zapisz_odkrywanie(sesja, skan, wynik_crawla.to_dict())   # podstrony "oczekuje", skan.dokumenty, skan.odkrywanie
+# zadanie skanuj_paczke:
+paczka = podstrony_do_sprawdzenia(sesja, skan.id, limit=10)   # oczekuje + przerwane w_trakcie, w kolejności
+oznacz_w_trakcie(sesja, paczka); sesja.commit()
+# ... skanuj_strone dla każdej ...
+zapisz_podstrone(sesja, skan, wynik)      # uzupełnia wiersz oczekujący → gotowa / blad (albo None – duplikat)
+```
+
 ## Migracje (z osobą 6)
 
-- **Migracje Alembic** – `0001_model_danych_v1.py` (sprint 1) i `0002_fokus_deklaracja_heurystyka.py`
+- **Migracje Alembic** – `0001_model_danych_v1.py` (sprint 1), `0002_fokus_deklaracja_heurystyka.py`
   (sprint 2: tabele `wynik_fokusu`, `wynik_deklaracji`, kolumna `podstrona.blad`, źródło „heurystyka”;
-  downgrade zamienia „heurystyka” z powrotem na „ai”). Razem odtwarzają dokładnie te tabele
+  downgrade zamienia „heurystyka” z powrotem na „ai”) i `0003_status_podstrony_odkrywanie.py` (sprint 3:
+  status podstrony, odkrywanie, dokumenty, `ostatnie_zapytanie`; istniejące podstrony dostają `gotowa`
+  albo `blad`; downgrade usuwa podstrony jeszcze nie sprawdzone). Razem odtwarzają dokładnie te tabele
   (sprawdza to `alembic check` w CI na PostgreSQL). Tabele w PostgreSQL tworzy `alembic upgrade head`
   (w docker-compose – usługa `migracje`); API i worker nie wywołują `create_all`. `otworz_baze()` z
   `utworz=True` zostaje dla `audytor-scan --db` i testów na SQLite. Jak dodać migrację: [backend.md](backend.md#migracje-bazy-alembic).

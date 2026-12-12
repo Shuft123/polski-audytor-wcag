@@ -78,7 +78,7 @@ W PowerShellu łatwiej przez Swaggera: http://localhost:8000/docs → `POST /ska
 Jak działa (`audytor.worker.zadania.wykonaj_skan`):
 - **Jedna przeglądarka na cały skan**; podstrony po kolei, strona startowa pierwsza.
 - **Limit tempa na witrynę:** między podstronami tej samej witryny pauza `AUDYTOR_OPOZNIENIE_S` (1 s)
-  albo Crawl-delay z robots.txt, jeśli jest większy (`audytor.skan.Ogranicznik`). robots.txt jest sprawdzany
+  albo Crawl-delay z robots.txt, jeśli jest większy (`RateLimiter` z `audytor.crawler.tempo`, wspólny z crawlerem; od sprintu 3 pamiętany między zadaniami w `skan.ostatnie_zapytanie`). robots.txt jest sprawdzany
   dla **każdej** podstrony (robi to crawler przy otwieraniu strony).
 - **Błąd jednej podstrony nie przerywa skanu.** Podstrona zablokowana w robots.txt albo niewczytana w limicie
   czasu trafia do bazy z polem `blad` (w API: `"blad": "Pominięto zgodnie z robots.txt – …"`), bez problemów.
