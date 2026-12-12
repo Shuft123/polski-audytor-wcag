@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .links import normalize_url
-from .render import Renderer, RenderError, RenderOptions, RobotsDisallowedError
+from .render import Renderer, RenderError, RenderOptions, RobotsDisallowedError, discovery_options
 from .snapshot import save_snapshot, slug_for_url
 
 DEFAULT_OUT = Path("tests") / "data" / "snapshots"
@@ -71,6 +71,10 @@ def build_parser() -> argparse.ArgumentParser:
                        help="limit czasu crawlowania w sekundach (domyślnie bez limitu)")
     crawl.add_argument("--no-snapshots", action="store_true",
                        help="tylko lista podstron (crawl.json), bez migawek – szybciej")
+    crawl.add_argument("--sitemap", action="store_true",
+                       help="dołóż adresy z mapy witryny (sitemap.xml z robots.txt albo /sitemap.xml)")
+    crawl.add_argument("--fast", action="store_true",
+                       help="szybkie odkrywanie: bez migawek, obrazków, czcionek i przewijania (jak tryb „witryna”)")
     return parser
 
 
@@ -94,8 +98,10 @@ def _read_urls(args: argparse.Namespace, parser: argparse.ArgumentParser) -> lis
             parser.error("--depth musi być w zakresie 0–10")
         if not 1 <= args.max_pages <= 500:
             parser.error("--max-pages musi być w zakresie 1–500")
-    elif args.no_snapshots:
-        parser.error("--no-snapshots działa tylko z --crawl")
+    else:
+        for flag in ("no_snapshots", "sitemap", "fast"):
+            if getattr(args, flag):
+                parser.error(f"--{flag.replace('_', '-')} działa tylko z --crawl")
     return urls
 
 
@@ -114,17 +120,21 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     urls = _read_urls(args, parser)
 
-    options = RenderOptions(
+    make_options = discovery_options if args.fast else RenderOptions
+    extra = {} if args.fast else {
+        "scroll": not args.no_scroll,
+        "save_mhtml": not args.no_mhtml,
+        "dismiss_cookies": not args.keep_cookie_banner,
+    }
+    options = make_options(
         viewport_width=args.viewport[0],
         viewport_height=args.viewport[1],
         timeout_ms=int(args.timeout * 1000),
-        scroll=not args.no_scroll,
         max_screenshot_height=args.max_height,
         screenshot_type="jpeg" if args.jpeg else "png",
-        save_mhtml=not args.no_mhtml,
         respect_robots=not args.ignore_robots,
         channel=args.channel,
-        dismiss_cookies=not args.keep_cookie_banner,
+        **extra,
     )
 
     failures = 0
@@ -198,6 +208,7 @@ _STOP = {
     "limit_stron": "osiągnięto limit stron (--max-pages)",
     "limit_czasu": "osiągnięto limit czasu (--max-time)",
     "strona_startowa_niedostepna": "strona startowa niedostępna",
+    "dosc_adresow": "znaleziono dość adresów",
 }
 
 
@@ -209,7 +220,8 @@ def _crawl(renderer: Renderer, urls: list[str], args: argparse.Namespace) -> int
         max_pages=args.max_pages,
         delay_s=args.delay,
         time_budget_s=args.max_time,
-        save_snapshots=not args.no_snapshots,
+        save_snapshots=not (args.no_snapshots or args.fast),
+        use_sitemap=args.sitemap,
     )
     crawler = SiteCrawler(renderer, options)
     out_root = args.out or DEFAULT_CRAWL_OUT
@@ -238,6 +250,14 @@ def _crawl(renderer: Renderer, urls: list[str], args: argparse.Namespace) -> int
         print(f"  odwiedzone: {s['ok']}, błędy: {s['blad']}, pominięte: {s['pominieta']}, "
               f"nieodwiedzone (ponad limit): {s['nie_odwiedzone']}")
         print(f"  zablokowane w robots.txt: {s['zablokowane_robots']}, dokumenty (PDF/DOC…): {s['dokumenty']}")
+        if result.sitemap is not None:
+            sm = result.sitemap
+            files = ", ".join(f"{f['url']} ({f['status']})" for f in sm["files"]) or "brak"
+            print(f"  mapa witryny: {files}")
+            print(f"    adresów w mapie: {sm['urls']}, nowych w kolejce: {sm['dodane_do_kolejki']}, "
+                  f"odwiedzonych z mapy: {s['z_sitemap']}")
+            for warning in sm["warnings"]:
+                print(f"    uwaga: {warning}")
         print(f"  zapisano: {folder / 'crawl.json'}\n")
         if result.stop_reason == "strona_startowa_niedostepna":
             failures += 1

@@ -103,23 +103,23 @@ with Renderer() as renderer:
 
 ### 1.6. Znane ograniczenia
 - Baner cookies jest rozpoznawany po typowych napisach przycisków i popularnych systemach zgód – na nietypowych stronach może zostać na zrzucie (zawsze z ostrzeżeniem w `warnings`).
-- Crawling wielu podstron (sekcja 1.7) idzie tylko po linkach `<a href>`; nie czyta `sitemap.xml`.
+- Crawling wielu podstron (sekcja 1.7) idzie po linkach `<a href>`, a z opcją `use_sitemap` także po `sitemap.xml`.
 
-### 1.7. Crawling wielu podstron: `crawl.json` (sprint 2)
+### 1.7. Crawling wielu podstron: `crawl.json` (sprint 2, mapa witryny – sprint 3)
 Crawler z opcją `--crawl` (albo `SiteCrawler` z kodu) zapisuje w folderze witryny migawki odwiedzonych stron (format jak wyżej) i plik `crawl.json` – listę stron z wynikiem crawlowania. Instrukcja: [crawler.md](crawler.md).
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "start_url": "https://www.wasilkow.pl/",
   "site_url": "https://www.wasilkow.pl/",
   "started_at": "2026-11-26T18:04:29+00:00",
   "finished_at": "2026-11-26T18:06:49+00:00",
   "stop_reason": "limit_stron",
   "options": {"max_depth": 2, "max_pages": 20, "delay_s": 1.0, "time_budget_s": null,
-              "save_snapshots": true, "follow_error_pages": false},
+              "save_snapshots": true, "follow_error_pages": false, "use_sitemap": true, "sitemap_max_urls": 500},
   "summary": {"ok": 20, "blad": 0, "pominieta": 0, "nie_odwiedzone": 116,
-              "zablokowane_robots": 0, "dokumenty": 2, "max_glebokosc": 1},
+              "zablokowane_robots": 0, "dokumenty": 2, "max_glebokosc": 1, "z_sitemap": 3},
   "pages": [
     {"url": "https://www.wasilkow.pl/", "depth": 0, "found_on": null, "status": "ok",
      "final_url": "https://www.wasilkow.pl/", "http_status": 200, "title": "Strona Główna - Urząd Miejski w Wasilkowie",
@@ -127,19 +127,26 @@ Crawler z opcją `--crawl` (albo `SiteCrawler` z kodu) zapisuje w folderze witry
   ],
   "not_visited": [{"url": "https://www.wasilkow.pl/pl/dla-turystow/", "depth": 1, "reason": "limit stron"}],
   "blocked_by_robots": [],
-  "documents": ["https://www.wasilkow.pl/..."]
+  "documents": ["https://www.wasilkow.pl/..."],
+  "sitemap": {
+    "files": [{"url": "https://www.wasilkow.pl/sitemap.xml", "status": "ok", "urls": 212, "error": null}],
+    "urls": 212, "documents": 4, "dodane_do_kolejki": 85,
+    "pominiete": {"inna_witryna": 0, "robots": 0, "ponad_limit": 0, "nieprawidlowy_adres": 0},
+    "warnings": []
+  }
 }
 ```
 
 | Pole | Znaczenie |
 |---|---|
 | `site_url` | Witryna, którą crawlowano – zwykle równa `start_url`; inna, gdy strona startowa przekierowuje na inną witrynę (np. `gmina.pl` -> `bip.gmina.pl`). Format pliku się nie zmienia (pole doszło w sprincie 2, `schema_version` bez zmian). |
-| `stop_reason` | `kolejka_pusta` (odwiedzono wszystko w limicie głębokości), `limit_stron`, `limit_czasu`, `strona_startowa_niedostepna`. |
+| `stop_reason` | `kolejka_pusta` (odwiedzono wszystko w limicie głębokości), `limit_stron`, `limit_czasu`, `strona_startowa_niedostepna`, `dosc_adresow` (sprint 3, `enough_urls`: znaleziono dość adresów do skanu, dalszych stron nie wczytywano). Strona startowa jest wczytywana zawsze, także przy limicie czasu. |
 | `pages[].status` | `ok` – strona wczytana (także z HTTP ≥ 400 – wtedy jej linków nie śledzimy); `blad` – nie udało się wczytać (timeout, plik zamiast strony); `pominieta` – świadomie pominięta (robots.txt, przekierowanie poza witrynę albo na już odwiedzoną stronę). Powód w `reason`. |
 | `pages[].depth` / `found_on` | Głębokość (0 = strona startowa) i strona, na której znaleziono link. |
 | `pages[].snapshot` | Nazwa folderu migawki w tym samym folderze co `crawl.json` (`null` przy `--no-snapshots` albo gdy strona nie jest `ok`). |
-| `not_visited` | Adresy znalezione, ale nieodwiedzone przez limit stron lub czasu – dalsza część witryny. |
-| `blocked_by_robots`, `documents` | Linki wewnętrzne zablokowane w robots.txt i linki do dokumentów (PDF, DOCX…) z całej przejrzanej części witryny. |
+| `not_visited` | Adresy znalezione, ale nieodwiedzone (limit stron, czasu albo `dosc_adresow`) – dalsza część witryny: `{url, depth, found_on, reason}` (`found_on` od wersji 1.1). |
+| `blocked_by_robots`, `documents` | Linki wewnętrzne zablokowane w robots.txt i linki do dokumentów (PDF, DOCX…) z całej przejrzanej części witryny (i z mapy witryny). |
+| `sitemap` | Sprint 3, `schema_version` 1.1: odczyt map witryny (`use_sitemap`); `null` – nie czytano. `files[].status`: `ok`, `brak` (404 albo strona HTML zamiast mapy – to nie błąd), `blad`, `zablokowany` (robots.txt), `pominiety` (ponad limit plików). `dodane_do_kolejki` – adresy z mapy, których nie było w linkach strony startowej. Strony odwiedzone dzięki mapie mają `found_on: "sitemap.xml"` i głębokość 1; ich liczba to `summary.z_sitemap`. `warnings` – wszystko, co audytor powinien wiedzieć o mapie: błąd pliku (także nieprzewidziany), pusta mapa, wpisy bez `<loc>`, nieprawidłowe adresy, adresy wyłącznie innej witryny (np. stara domena urzędu), przekroczony limit. Błąd mapy nigdy nie przerywa crawlowania. Wersja 1.1 tylko dokłada pola – czytniki wersji 1.0 działają bez zmian. |
 
 Lista podstron do skanu to strony `ok` z `http_status` < 400 – w kodzie `CrawlResult.page_urls()`.
 

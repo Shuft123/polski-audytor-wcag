@@ -8,7 +8,12 @@ Od strony startowej przechodzimy wszerz (BFS) po linkach wewnętrznych:
   także adres końcowy – dwa linki przekierowujące w to samo miejsce dają jedną stronę,
 - strona startowa przekierowująca na inną witrynę (np. gmina.pl -> bip.gmina.pl) – crawlujemy witrynę docelową,
 - robots.txt dla KAŻDEJ podstrony (sprawdza Renderer.open; zablokowane linki nawet nie trafiają do kolejki),
-- limit tempa na witrynę: pauza `delay_s` albo Crawl-delay z robots.txt, jeśli większy (F2).
+- limit tempa na witrynę: pauza `delay_s` albo Crawl-delay z robots.txt, jeśli większy (F2),
+- opcjonalnie mapa witryny (`use_sitemap`, sprint 3): adresy z sitemap.xml trafiają do kolejki po linkach ze
+  strony startowej, z głębokością 1 i `found_on = "sitemap.xml"` (sitemap.py).
+
+Szybkie odkrywanie podstron (tryb „witryna”, sprint 3): `save_snapshots=False` + Renderer z
+`render.discovery_options()` – bez migawek, obrazków, czcionek i przewijania; zostaje lista adresów w crawl.json.
 
 Użycie:
 
@@ -35,11 +40,13 @@ from urllib.parse import urlsplit
 
 from .links import is_internal, normalize_url, strip_tracking
 from .render import OpenedPage, PageLinks, Renderer, RenderError, RobotsDisallowedError
+from .sitemap import DEFAULT_MAX_URLS as SITEMAP_DEFAULT_MAX_URLS
+from .sitemap import SITEMAP_SOURCE, Fetch, SitemapResult, http_fetch, read_sitemaps
 from .snapshot import save_snapshot, slug_for_url
 from .tempo import RateLimiter, crawl_delay_from_renderer  # noqa: F401 – RateLimiter: dawny import stąd
 
 CRAWL_FILE = "crawl.json"
-CRAWL_SCHEMA_VERSION = "1.0"
+CRAWL_SCHEMA_VERSION = "1.1"   # 1.1 (sprint 3): pole "sitemap", "z_sitemap" w podsumowaniu
 MAX_PAGES_LIMIT = 500          # twardy limit – większe witryny to zadanie kolejki (F4, sprint 3)
 MAX_DEPTH_LIMIT = 10
 
@@ -53,6 +60,7 @@ KONIEC_KOLEJKI = "kolejka_pusta"
 KONIEC_LIMIT_STRON = "limit_stron"
 KONIEC_LIMIT_CZASU = "limit_czasu"
 KONIEC_START = "strona_startowa_niedostepna"
+KONIEC_DOSC_ADRESOW = "dosc_adresow"       # enough_urls: znaleziono dość adresów, dalej nie wczytujemy
 
 
 def _now_iso() -> str:
@@ -79,6 +87,12 @@ class CrawlOptions:
     time_budget_s: float | None = None    # None = bez limitu czasu
     save_snapshots: bool = True           # False = tylko odkrywanie adresów (bez zrzutów, szybciej)
     follow_error_pages: bool = False      # czy śledzić linki ze stron z kodem HTTP >= 400
+    use_sitemap: bool = False             # dołóż adresy z sitemap.xml (gdy max_depth >= 1)
+    sitemap_max_urls: int = SITEMAP_DEFAULT_MAX_URLS   # ile adresów najwyżej wziąć z map witryny
+    # Odkrywanie podstron do skanu (sprint 3): przestań wczytywać strony, gdy wczytane (HTTP < 400) + czekające
+    # w kolejce dają już tyle adresów. Reszta zostaje w `not_visited` – to też gotowe adresy do skanu.
+    # None = wczytuj do limitu stron / głębokości / czasu (zwykły crawl).
+    enough_urls: int | None = None
 
     def __post_init__(self) -> None:
         if not 0 <= self.max_depth <= MAX_DEPTH_LIMIT:
@@ -87,6 +101,10 @@ class CrawlOptions:
             raise ValueError(f"max_pages musi być w zakresie 1–{MAX_PAGES_LIMIT}")
         if self.delay_s < 0:
             raise ValueError("delay_s nie może być ujemne")
+        if not 0 <= self.sitemap_max_urls <= 50_000:
+            raise ValueError("sitemap_max_urls musi być w zakresie 0–50000")
+        if self.enough_urls is not None and self.enough_urls < 1:
+            raise ValueError("enough_urls musi być co najmniej 1 (albo None)")
 
 
 @dataclass
@@ -119,9 +137,10 @@ class CrawlResult:
     finished_at: str | None = None
     stop_reason: str | None = None
     pages: list[CrawledPage] = field(default_factory=list)
-    not_visited: list[dict] = field(default_factory=list)       # {url, depth, reason} – ponad limit
+    not_visited: list[dict] = field(default_factory=list)       # {url, depth, found_on, reason} – ponad limit
     blocked_by_robots: list[str] = field(default_factory=list)  # linki wewnętrzne zablokowane w robots.txt
     documents: list[str] = field(default_factory=list)          # linki do PDF/DOCX… z całej witryny
+    sitemap: dict | None = None       # odczyt map witryny (use_sitemap); None = nie czytano
 
     def page_urls(self) -> list[str]:
         """Adresy końcowe sprawdzonych stron (status ok, HTTP < 400), w kolejności odwiedzin."""
@@ -140,6 +159,7 @@ class CrawlResult:
             "zablokowane_robots": len(self.blocked_by_robots),
             "dokumenty": len(self.documents),
             "max_glebokosc": max((p.depth for p in self.pages if p.status == OK), default=0),
+            "z_sitemap": sum(1 for p in self.pages if p.status == OK and p.found_on == SITEMAP_SOURCE),
         }
 
     def to_dict(self) -> dict:
@@ -156,6 +176,7 @@ class CrawlResult:
             "not_visited": self.not_visited,
             "blocked_by_robots": self.blocked_by_robots,
             "documents": self.documents,
+            "sitemap": self.sitemap,
         }
 
     def save(self, folder: str | Path) -> Path:
@@ -180,12 +201,15 @@ class SiteCrawler:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
         limiter: RateLimiter | None = None,
+        sitemap_fetch: Fetch | None = None,
     ):
         """`limiter` – wspólny limit tempa ze skanem (np. odkrywanie podstron w zadaniu kolejki, które
-        potem zapisuje czas ostatniego zapytania przy skanie). Domyślnie crawler tworzy własny."""
+        potem zapisuje czas ostatniego zapytania przy skanie). Domyślnie crawler tworzy własny.
+        `sitemap_fetch(url) -> bytes` – pobieranie pliku mapy (testy); domyślnie HTTP z User-Agentem crawlera."""
         self.renderer = renderer
         self.options = options or CrawlOptions()
         self._clock = clock
+        self._sitemap_fetch = sitemap_fetch
         self.limiter = limiter or RateLimiter(
             self.options.delay_s,
             crawl_delay=crawl_delay_from_renderer(renderer),
@@ -231,11 +255,18 @@ class SiteCrawler:
             if on_result is not None:
                 on_result(page)
 
+        def found_urls() -> int:
+            return sum(1 for p in result.pages if p.status == OK and (p.http_status or 200) < 400) + len(queue)
+
         while queue:
             if visited >= opts.max_pages:
                 result.stop_reason = KONIEC_LIMIT_STRON
                 break
-            if opts.time_budget_s is not None and self._clock() - began > opts.time_budget_s:
+            if opts.enough_urls is not None and visited > 0 and found_urls() >= opts.enough_urls:
+                result.stop_reason = KONIEC_DOSC_ADRESOW
+                break
+            # strona startowa zawsze – bez niej nie ma czego zwrócić; limit czasu liczy się od następnej
+            if opts.time_budget_s is not None and visited > 0 and self._clock() - began > opts.time_budget_s:
                 result.stop_reason = KONIEC_LIMIT_CZASU
                 break
 
@@ -294,12 +325,18 @@ class SiteCrawler:
             if depth == 0 and page.status != OK:
                 result.stop_reason = KONIEC_START
                 break
+            if depth == 0 and opts.use_sitemap and opts.max_depth >= 1:
+                # Po stronie startowej: znamy już witrynę (także po przekierowaniu), linki z menu są w kolejce
+                # przed adresami z mapy – mapa uzupełnia to, do czego nie prowadzi żaden link.
+                result.sitemap = self._add_sitemap(site, queue, seen, documents)
         else:
             result.stop_reason = KONIEC_KOLEJKI
 
-        if result.stop_reason in (KONIEC_LIMIT_STRON, KONIEC_LIMIT_CZASU):
-            reason = "limit stron" if result.stop_reason == KONIEC_LIMIT_STRON else "limit czasu"
-            result.not_visited = [{"url": u, "depth": d, "reason": reason} for u, d, _ in queue]
+        if result.stop_reason in (KONIEC_LIMIT_STRON, KONIEC_LIMIT_CZASU, KONIEC_DOSC_ADRESOW):
+            reason = {KONIEC_LIMIT_STRON: "limit stron", KONIEC_LIMIT_CZASU: "limit czasu",
+                      KONIEC_DOSC_ADRESOW: "dość adresów"}[result.stop_reason]
+            result.not_visited = [{"url": u, "depth": d, "found_on": parent, "reason": reason}
+                                  for u, d, parent in queue]
 
         visited_ok = {crawl_key(p.final_url) for p in result.pages if p.status == OK and p.final_url}
         result.blocked_by_robots = list(blocked)
@@ -312,6 +349,29 @@ class SiteCrawler:
         return result
 
     # --- pomocnicze ---------------------------------------------------------------------------
+    def _add_sitemap(self, site: str, queue: deque, seen: set[str], documents: dict[str, None]) -> dict:
+        """Dokłada do kolejki adresy z map witryny. Mapa to tylko dodatek: żaden jej błąd – także nieprzewidziany –
+        nie przerywa crawlowania; trafia do `sitemap.warnings` w crawl.json."""
+        fetch = self._sitemap_fetch or http_fetch(getattr(self.renderer, "user_agent", "") or "PolskiAudytorWCAG")
+        try:
+            sm = read_sitemaps(site, fetch, robots=self.renderer.robots, limiter=self.limiter,
+                               max_urls=self.options.sitemap_max_urls)
+        except Exception as exc:  # noqa: BLE001
+            sm = SitemapResult(warnings=[f"Nie udało się odczytać mapy witryny: {type(exc).__name__}: {exc}"])
+        added = 0
+        for url in sm.urls:
+            key = crawl_key(url)
+            if key in seen or not is_internal(url, site):
+                continue
+            seen.add(key)
+            queue.append((url, 1, SITEMAP_SOURCE))
+            added += 1
+        for url in sm.documents:
+            documents.setdefault(url, None)
+        info = sm.to_dict()
+        info["dodane_do_kolejki"] = added      # nowe adresy – reszta była już w linkach strony startowej
+        return info
+
     def _handle_page(self, opened: OpenedPage, page: CrawledPage, site: str, out: Path | None,
                      used_names: set[str], visited_finals: set[str],
                      on_page) -> tuple[PageLinks | None, str]:
