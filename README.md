@@ -56,7 +56,7 @@ Pull request można zmergować dopiero, gdy CI przejdzie i ktoś z zespołu zatw
 
 - **Crawler** (`src/audytor/crawler`) – renderowanie stron, migawki, linki wewnętrzne, robots.txt. Instrukcja: [docs/crawler.md](docs/crawler.md).
 - **Audyt axe-core** (`src/audytor/axe`) – uruchomienie axe-core na stronie i zamiana wyników na wspólny format. Instrukcja: [docs/audyt-axe.md](docs/audyt-axe.md).
-- **Format wyników** (`src/audytor/wyniki`) – wspólny format problemu dla axe, AI i heurystyk, plik `wynik.json`.
+- **Format wyników** (`src/audytor/wyniki`) – wspólny format problemu dla axe, AI i heurystyk, plik `wynik.json`; podsumowanie witryny z problemami z szablonu strony zgrupowanymi.
 - **Baza danych** (`src/audytor/db`, `migrations/`) – model danych (skan, podstrona, problem, wyniki fokusu i deklaracji), migracje Alembic. Opis: [docs/model-danych.md](docs/model-danych.md).
 - **Skan** (`src/audytor/skan`) – komenda `audytor-scan`: render → axe-core → zapis wyniku; lista podstron i limit tempa dla workera. Instrukcja: [docs/audyt-axe.md](docs/audyt-axe.md).
 - **REST API** (`src/audytor/api`) – FastAPI: `/health`, zlecenie skanu, status, wyniki. Opis: [docs/backend.md](docs/backend.md).

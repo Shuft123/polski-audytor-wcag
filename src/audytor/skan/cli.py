@@ -74,6 +74,21 @@ def _podsumowanie(wynik: WynikStrony) -> str:
             + (f"  ({wagi})" if wagi else ""))
 
 
+def _wypisz_szablon(wyniki: list[WynikStrony], ile: int = 10) -> None:
+    """Problemy powtarzające się na wielu podstronach (nagłówek, menu, stopka) – raz, a nie na każdej stronie."""
+    from audytor.wyniki import podsumuj_witryne
+
+    p = podsumuj_witryne(wyniki).to_dict()
+    liczby = p["problemy"]
+    print(f"\nSzablon strony (problem na ≥ {p['prog_stron']} z {p['liczba_podstron']} podstron): "
+          f"{len(p['szablon'])} grup, {liczby['z_szablonu']} z {liczby['razem']} wystąpień; "
+          f"po zgrupowaniu {liczby['po_zgrupowaniu']} pozycji.")
+    for g in p["szablon"][:ile]:
+        print(f"    {g['liczba_stron']:>3} podstron  {g['waga'] or '-':<11} {g['regula']:<22} {g['selektor'][:60]}")
+    if len(p["szablon"]) > ile:
+        print(f"    … i {len(p['szablon']) - ile} więcej (pełna lista: API /skany/{{id}}/wyniki → podsumowanie)")
+
+
 def _otworz_baze(url_bazy: str):
     from audytor.db import otworz_baze  # SQLAlchemy potrzebny tylko z --db
 
@@ -158,6 +173,8 @@ def main(argv: list[str] | None = None) -> int:
             sesja.commit()
             print(f"\nZapisano w bazie: skan #{skan.id}, podstron: {len(wyniki)}.")
 
+    if len(wyniki) > 1:
+        _wypisz_szablon(wyniki)
     print(f"\nGotowe: {len(urls) - failures} z {len(urls)} stron sprawdzonych.")
     return 0 if failures == 0 else 1
 

@@ -8,6 +8,7 @@ Publiczne API:
     WynikStrony                 – wszystkie problemy jednej podstrony + metadane skanu
     Zrodlo, Waga, Status        – dozwolone wartości pól
     zapisz_wynik, wczytaj_wynik – zapis / odczyt pliku wynik.json
+    podsumuj_witryne            – grupowanie problemów z szablonu strony (szablon.py, sprint 3)
 """
 
 from .format import (
@@ -22,14 +23,18 @@ from .format import (
     wczytaj_wynik,
     zapisz_wynik,
 )
+from .szablon import GrupaSzablonu, PodsumowanieWitryny, podsumuj_witryne
 
 __all__ = [
+    "GrupaSzablonu",
+    "PodsumowanieWitryny",
     "SCHEMA_VERSION",
     "WYNIK_FILE",
     "Problem",
     "Status",
     "Waga",
     "WynikStrony",
+    "podsumuj_witryne",
     "Zrodlo",
     "teraz_utc",
     "wczytaj_wynik",

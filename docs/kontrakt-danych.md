@@ -286,3 +286,37 @@ identyfikatory a11y-*), więc w bazie mają własne tabele (migracja 0002, [mode
 - **deklaracja** – `DeclarationResult.to_dict()` (osoba 5) przy skanie: `audytor.db.zapisz_wynik_deklaracji(sesja, skan, wynik)`.
   Wynik walidatora F18 v1 jest w `wynik["walidacja"]` – format: [deklaracja.md](deklaracja.md#walidator-v1-f18-sprint-2).
   Worker zapisuje go sam (`audytor.deklaracja.sprawdz_deklaracje`).
+
+### 2.7. Podsumowanie witryny: problemy z szablonu strony (sprint 3)
+Ten sam błąd w nagłówku, menu czy stopce występuje na każdej podstronie. Podsumowanie skanu łączy takie powtórzenia
+w **grupy szablonu**, żeby raport pokazał je raz („na 18 z 20 podstron”), a nie 20 razy. Problemy w bazie i w
+`wynik.json` się nie zmieniają – to dodatkowy widok. Kod: `src/audytor/wyniki/szablon.py` (`podsumuj_witryne`),
+dla skanu z bazy `audytor.db.podsumowanie_witryny(skan)`, w API: `GET /skany/{id}/wyniki` → pole `podsumowanie`.
+
+Problem jest „z szablonu”, gdy ta sama reguła (i źródło) na tym samym elemencie występuje na co najmniej połowie
+sprawdzonych podstron, ale nie mniej niż na 2 (`prog_stron`). Ten sam element: ten sam selektor CSS **albo** ten sam
+kod HTML elementu (bez różnic w białych znakach i oznaczeniu aktywnej pozycji menu – `aria-current`, klasy
+`active`, `current`…). Pomijane są podstrony z `blad` i problemy `odrzucony`.
+
+```json
+{
+  "liczba_podstron": 5,
+  "prog_stron": 3,
+  "problemy": {"razem": 309, "z_szablonu": 23, "unikalne": 286, "po_zgrupowaniu": 291},
+  "szablon": [
+    {"zrodlo": "axe", "regula": "image-alt", "opis": "Obrazy muszą mieć tekst alternatywny.",
+     "kryteria_wcag": ["1.1.1"], "poziom_wcag": "A", "waga": "krytyczna", "status": "blad",
+     "selektor": ".YouTubeLogo > img", "fragment_html": "<img src=\"/projects/www_wasilkow/img/youtube_icon.png\">",
+     "link_pomocy": "https://dequeuniversity.com/rules/axe/4.12/image-alt?application=axeAPI&lang=pl",
+     "liczba_stron": 5, "udzial": 1.0, "strony": ["https://www.wasilkow.pl/", "..."], "klucze": ["…", "…"]}
+  ],
+  "podstrony": [{"url": "https://www.wasilkow.pl/surfer/index/login", "problemy": 6, "z_szablonu": 5, "unikalne": 1}]
+}
+```
+
+| Pole | Znaczenie |
+|---|---|
+| `problemy.razem` / `z_szablonu` / `unikalne` | Wszystkie wystąpienia problemów na sprawdzonych podstronach / te w grupach szablonu / reszta. |
+| `problemy.po_zgrupowaniu` | Ile pozycji ma raport, gdy każda grupa szablonu to jedna pozycja: `len(szablon) + unikalne`. |
+| `szablon[]` | Grupy od najpoważniejszej wagi, potem od największej liczby podstron. `waga` – najpoważniejsza z wystąpień, `status` – `blad`, jeśli choć raz był błędem. `klucze` – `id` problemów z grupy (do zaznaczenia ich w raporcie). |
+| `podstrony[]` | Dla każdej sprawdzonej podstrony: ile problemów ma, ile z nich to szablon, ile własnych. |

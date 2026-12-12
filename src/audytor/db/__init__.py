@@ -9,6 +9,7 @@ Publiczne API:
     wynik_fokusu_dict / wynik_deklaracji_dict      – ich odczyt dla API i raportu
     zapisz_odkrywanie / dodaj_odkryte              – odkryte podstrony (status oczekuje), sprint 3
     podstrony_do_sprawdzenia / oznacz_w_trakcie    – paczki kolejki (docs/kolejka.md)
+    podsumowanie_witryny(skan)                     – problemy z szablonu strony zgrupowane (sprint 3)
 Opis modelu i diagram ERD: docs/model-danych.md.
 """
 
@@ -18,6 +19,7 @@ from .zapis import (
     otworz_baze,
     oznacz_w_trakcie,
     podstrony_do_sprawdzenia,
+    podsumowanie_witryny,
     utworz_tabele,
     wynik_deklaracji_dict,
     wynik_fokusu_dict,
@@ -42,6 +44,7 @@ __all__ = [
     "otworz_baze",
     "oznacz_w_trakcie",
     "podstrony_do_sprawdzenia",
+    "podsumowanie_witryny",
     "utworz_tabele",
     "wynik_deklaracji_dict",
     "wynik_fokusu_dict",

@@ -176,6 +176,11 @@ class WynikiSkanu(BaseModel):
     deklaracja: dict[str, Any] | None = Field(
         description="Wynik wyszukania i walidacji deklaracji dostępności witryny (null – nie sprawdzano)."
     )
+    podsumowanie: dict[str, Any] = Field(
+        description="Podsumowanie witryny: problemy powtarzające się na wielu podstronach (nagłówek, menu, stopka) "
+                    "zgrupowane w `szablon`, liczniki problemów razem / z szablonu / unikalnych "
+                    "(docs/kontrakt-danych.md, sekcja 2.7)."
+    )
 
 
 class Zdrowie(BaseModel):

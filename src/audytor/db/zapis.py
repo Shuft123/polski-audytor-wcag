@@ -17,7 +17,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from audytor.wyniki import Problem as ProblemWynik
-from audytor.wyniki import WynikStrony
+from audytor.wyniki import WynikStrony, podsumuj_witryne
 
 from .models import Base, Podstrona, Problem, Skan, StatusPodstrony, StatusSkanu, WynikDeklaracji, WynikFokusu
 
@@ -349,3 +349,13 @@ def wynik_deklaracji_dict(skan: Skan) -> dict[str, Any] | None:
         "walidacja": d.walidacja,
         "kandydaci": list(d.kandydaci),
     }
+
+
+def podsumowanie_witryny(skan: Skan) -> dict[str, Any]:
+    """Podsumowanie skanu z problemami z szablonu strony zgrupowanymi (F7, sprint 3) – dla API i raportu.
+
+    Format: `PodsumowanieWitryny.to_dict()` z audytor.wyniki.szablon (opis w docs/kontrakt-danych.md, 2.7).
+    Liczy się tylko z podstron sprawdzonych bez błędu – w trakcie skanu wynik rośnie razem z nimi.
+    """
+    return podsumuj_witryne([wynik_podstrony(p) for p in skan.podstrony
+                             if p.sprawdzono is not None and p.blad is None]).to_dict()
