@@ -82,6 +82,8 @@ python -m audytor.crawler https://www.wasilkow.pl/ --crawl --max-pages 50 --no-s
 | `--max-pages N` | `20` | ile stron najwyżej odwiedzić, łącznie ze startową i nieudanymi (maks. 500) |
 | `--max-time S` | bez limitu | limit czasu crawlowania |
 | `--no-snapshots` | migawki | tylko `crawl.json` z listą podstron |
+| `--sitemap` | wyłączone | dołóż adresy z mapy witryny (`sitemap.xml`) – opis niżej |
+| `--fast` | wyłączone | szybkie odkrywanie: jak `--no-snapshots`, a do tego bez obrazków, czcionek, multimediów i przewijania |
 | `--delay S` | `1` | pauza między stronami tej samej witryny (albo `Crawl-delay` z robots.txt, jeśli większy) |
 
 Wynik: folder `--out`/`<witryna>/` (domyślnie `wyniki/crawl/`, jest w `.gitignore`) z migawką każdej strony
@@ -102,6 +104,32 @@ Wynik: folder `--out`/`<witryna>/` (domyślnie `wyniki/crawl/`, jest w `.gitigno
   Linków ze stron z kodem HTTP ≥ 400 nie śledzimy.
 - Kod wyjścia: `0` – crawl wykonany (nawet gdy część podstron miała błędy), `1` – strona startowa niedostępna.
 
+### Mapa witryny i szybkie odkrywanie (sprint 3)
+
+Tryb „witryna” (skan całej małej witryny w tle) najpierw **odkrywa podstrony**, a dopiero potem je skanuje.
+Do odkrywania wystarczą linki, więc:
+
+```powershell
+# lista podstron jak najszybciej + adresy z mapy witryny
+python -m audytor.crawler https://www.wasilkow.pl/ --crawl --fast --sitemap --max-pages 20
+```
+
+- **`--fast`** – Renderer z `discovery_options()`: przeglądarka nie pobiera obrazków, czcionek ani multimediów,
+  nie przewija strony, nie zamyka banera cookies i krócej czeka na wyciszenie sieci. JavaScript i CSS działają,
+  więc menu budowane skryptem dalej daje linki. Bez migawek (zrzut byłby bez obrazków) – tylko `crawl.json`.
+- **`--sitemap`** – po stronie startowej crawler czyta mapę witryny: adresy z wierszy `Sitemap:` w robots.txt, a gdy
+  ich nie ma – `/sitemap.xml`. Obsługuje indeks map (`<sitemapindex>`), pliki `.xml.gz` i mapę tekstową.
+  Adresy z mapy trafiają do kolejki **po** linkach ze strony startowej, z głębokością 1 i `found_on: "sitemap.xml"`
+  – uzupełniają to, do czego nie prowadzi żaden link (stare aktualności, strony spoza menu). Dalej obowiązują te same
+  zasady: ta sama witryna, robots.txt, limit stron i tempa (każdy plik mapy to też zapytanie z pauzą).
+  Dokumenty (PDF, DOC…) z mapy trafiają do `documents`. Limity: 500 adresów, 10 plików mapy, 10 MB na plik.
+- **Nietypowe i zepsute mapy:** mapę owiniętą w dodatkowy element (np. `<xml><urlset>…` na wasilkow.pl) czytamy
+  normalnie. Brak mapy (404 albo strona HTML zamiast mapy) to nie błąd. Każdy inny problem – zepsuty plik, nieznany
+  format, pusta mapa, wpisy bez `<loc>`, nieprawidłowe adresy, adresy tylko innej witryny, a także błąd
+  nieprzewidziany – daje ostrzeżenie w `crawl.json` (`sitemap.warnings`) i w terminalu, a crawlowanie idzie dalej
+  po linkach. Mapa jest dodatkiem: nigdy nie przerywa pracy, ale też nigdy nie zawodzi po cichu.
+- Przy `--depth 0` mapy nie czytamy (tylko strona startowa).
+
 **Z kodu** (np. worker w sprincie 3 – lista podstron do skanu, axe w tej samej sesji przeglądarki):
 
 ```python
@@ -112,9 +140,49 @@ with Renderer() as renderer:
     wynik = crawler.crawl("https://www.wasilkow.pl/")
     wynik.page_urls()          # sprawdzone podstrony (HTTP < 400), np. do parametry["podstrony"] skanu
 
+# szybkie odkrywanie z mapą witryny (tryb „witryna”) – wspólny limit tempa ze skanem
+import time
+from audytor.crawler import RateLimiter, discovery_options
+
+with Renderer(discovery_options()) as renderer:
+    limiter = RateLimiter(1.0, clock=time.time)          # zegar ścienny – czas przenoszony przez bazę
+    opcje = CrawlOptions(max_depth=2, max_pages=20, save_snapshots=False, use_sitemap=True)
+    wynik = SiteCrawler(renderer, opcje, limiter=limiter).crawl("https://www.wasilkow.pl/", out_dir=folder_skanu)
+    wynik.to_dict()            # -> audytor.db.zapisz_odkrywanie(sesja, skan, ...) – podstrony „oczekuje”
+
     # albo od razu axe/fokus na każdej stronie, bez ponownego renderowania:
     crawler.crawl("https://www.wasilkow.pl/", on_page=lambda opened, strona: uruchom_axe(opened.page))
 ```
+
+## Odkrywanie podstron w skanie witryny (sprint 3, `worker/odkrywanie.py`)
+
+Pierwszy krok skanu w trybie „witryna” (`{"tryb": "witryna", "glebokosc": 2, "max_podstron": 20}`). Zadanie
+kolejki (osoba 6) woła zwykłą funkcję, bez Celery:
+
+```python
+from audytor.worker.odkrywanie import OdkrywanieNieudane, odkryj_podstrony
+
+try:
+    liczba = odkryj_podstrony(sesje, skan_id, ustawienia)   # nowe podstrony „oczekuje” w bazie
+except OdkrywanieNieudane as exc:
+    skan.opis_bledu = str(exc)                               # opis po polsku, np. „Strona startowa … zablokowana w robots.txt”
+```
+
+| Co | Jak |
+|---|---|
+| Parametry | `glebokosc` (domyślnie 2, 0–5), `max_podstron` (domyślnie 20, 1–50, ze stroną startową). Złe wartości są przycinane, `podstrony` pomijane. |
+| Przeglądarka | `renderer_odkrywania` – `discovery_options()`: bez migawek, obrazków, czcionek i przewijania. Mapa witryny zawsze włączona. |
+| Ile stron wczytuje | Tylko tyle, ile trzeba, żeby znać `max_podstron` adresów (`enough_urls`). Na typowej witrynie gminy wystarcza sama strona startowa – reszta adresów to linki z niej, bez wczytywania (skan i tak otworzy każdą podstronę). |
+| Kolejność podstron | Strona startowa, linki z niej, linki z kolejnych stron (wszerz), na końcu adresy z mapy witryny. |
+| Zapis | `wyniki/skan-<id>/crawl.json` (pełny wynik) i baza przez `zapisz_odkrywanie`: podstrony `oczekuje` z głębokością i stroną z linkiem, `skan.dokumenty`, `skan.odkrywanie` (podsumowanie: `site_url`, `stop_reason`, `wybrane`, mapa witryny), `skan.ostatnie_zapytanie`. |
+| Limit czasu | `budzet_s` albo `ustawienia.odkrywanie_s` (AUDYTOR_ODKRYWANIE_S), domyślnie 120 s. Po jego upływie – to, co już odkryte (`stop_reason: limit_czasu`), nie wyjątek. Crawler sprawdza czas między stronami, więc może go przekroczyć o czas wczytania jednej strony – limit zadania kolejki powinien mieć zapas. |
+| Ponowne wywołanie | Bezpieczne (kolejka z acks_late): znane adresy pomijane, łącznie najwyżej `max_podstron` podstron, `crawl.json` nadpisywany. |
+| Błędy | `OdkrywanieNieudane`: strona startowa niedostępna, z błędem HTTP (np. 404 – zwykle literówka w adresie), zablokowana w robots.txt, robots.txt nieosiągalny, przeglądarka nie wstała, brak skanu. Statusu skanu funkcja nie zmienia. |
+| Przekierowanie startowej | Na inną witrynę (np. `gmina.pl` -> `bip.gmina.pl`): crawlowana jest witryna docelowa, `skan.odkrywanie["site_url"]` ją wskazuje, a `ostatnie_zapytanie` dotyczy jej hosta. |
+
+**Ograniczenie (do zrobienia w kolejnym sprincie):** podstrony to próba „najbliższych” stron – głównie z menu
+strony startowej – a nie próba reprezentatywna w rozumieniu WCAG-EM (strony kluczowe, po jednej z każdego typu
+szablonu, strony losowe). Dobór próby będzie osobnym krokiem po odkrywaniu; zapis podstron się nie zmieni.
 
 ## Użycie z innych modułów
 
@@ -162,8 +230,8 @@ Do CI (osoba 6): przed testami potrzebne `python -m playwright install --with-de
 ## Znane ograniczenia
 
 - Baner cookies bez opcji odrzucenia (np. wasilkow.pl – tylko „Akceptuję”) zostaje na zrzucie; nietypowe banery mogą nie zostać rozpoznane. Zawsze jest wtedy ostrzeżenie w `warnings`.
-- Crawling idzie po linkach `<a href>` – nie czyta `sitemap.xml` ani linków tworzonych dopiero po kliknięciu (menu
-  rozwijane JS-em zwykle i tak ma linki w DOM-ie).
+- Crawling idzie po linkach `<a href>` (i opcjonalnie `sitemap.xml`) – nie widzi linków tworzonych dopiero po
+  kliknięciu (menu rozwijane JS-em zwykle i tak ma linki w DOM-ie).
 - Każda podstrona to nowa sesja przeglądarki, więc baner cookies jest zamykany na każdej stronie od nowa
   (około 5–7 s na stronę). Kolejka skanów w tle i ponawianie – sprint 3 (F4).
 - Poddomeny (np. `bip.gmina.pl`) traktowane są jako osobne witryny.

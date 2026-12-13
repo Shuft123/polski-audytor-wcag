@@ -336,3 +336,21 @@ def test_start_page_redirecting_to_other_host_crawls_target_site(site, renderer)
     urls = result.page_urls()
     assert len(urls) >= 3 and all(u.startswith(other) for u in urls)
     assert result.to_dict()["site_url"] == other + "/"
+
+
+@pytest.mark.browser
+def test_enough_urls_stops_loading_but_keeps_found_addresses(site, renderer):
+    """Odkrywanie do skanu (sprint 3): gdy adresów jest dość, dalszych stron nie wczytujemy."""
+    result = _crawl(renderer, site, max_depth=2, enough_urls=3)
+    assert [p.url for p in result.pages] == [site + "/"]                 # tylko strona startowa
+    assert result.stop_reason == "dosc_adresow"
+    assert result.not_visited[0] == {"url": f"{site}/a.html", "depth": 1, "found_on": site + "/",
+                                     "reason": "dość adresów"}
+
+
+@pytest.mark.browser
+def test_time_budget_always_loads_start_page(site, renderer):
+    result = _crawl(renderer, site, max_depth=2, time_budget_s=0)
+    assert [p.url for p in result.pages] == [site + "/"]
+    assert result.pages[0].status == "ok"
+    assert result.stop_reason == "limit_czasu" and result.not_visited

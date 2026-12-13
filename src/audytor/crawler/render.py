@@ -91,6 +91,32 @@ class RenderOptions:
     channel: str | None = None        # None = Chromium z Playwrighta; "msedge"/"chrome" = przeglądarka z systemu
     dismiss_cookies: bool = True      # zamykaj baner cookies przyciskiem "odrzuć"/"tylko niezbędne"
     cookie_wait_ms: int = 2_000       # ile czekać na baner, który pojawia się z opóźnieniem
+    # Typy zasobów, których przeglądarka nie pobiera (Playwright `resource_type`, np. "image", "font").
+    # Puste = pobiera wszystko (migawki, audyt). Szybkie odkrywanie podstron: `discovery_options()`.
+    block_resources: tuple[str, ...] = ()
+
+
+DISCOVERY_BLOCKED_RESOURCES = ("image", "media", "font")
+
+
+def discovery_options(**changes) -> RenderOptions:
+    """Ustawienia do szybkiego odkrywania podstron (tryb „witryna”, sprint 3): potrzebujemy tylko linków.
+
+    Bez obrazków, multimediów i czcionek (mniej danych dla nas i dla serwera gminy), bez przewijania,
+    banera cookies, MHTML i z krótszym czekaniem na wyciszenie sieci. JavaScript i CSS działają normalnie –
+    menu budowane skryptem dalej daje linki. Do migawek i audytu NIE używać (brak obrazków na zrzucie).
+    """
+    base = {
+        "scroll": False,
+        "settle_ms": 300,
+        "network_idle_ms": 2_000,
+        "save_mhtml": False,
+        "dismiss_cookies": False,
+        "cookie_wait_ms": 0,
+        "block_resources": DISCOVERY_BLOCKED_RESOURCES,
+    }
+    base.update(changes)
+    return RenderOptions(**base)
 
 
 @dataclass
@@ -186,6 +212,10 @@ class Renderer:
             user_agent=self.user_agent,
             locale=opts.locale,
         )
+        if opts.block_resources:
+            blocked = frozenset(opts.block_resources)
+            context.route("**/*", lambda route: route.abort() if route.request.resource_type in blocked
+                          else route.continue_())
         try:
             page = context.new_page()
             page.set_default_timeout(opts.timeout_ms)
