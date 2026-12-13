@@ -199,16 +199,16 @@ class ZlecenieListy(BaseModel):
 
 
 def _skan_listy(zad: Zadanie, renderer: Renderer, z: ZlecenieListy) -> dict[str, Any]:
-    from audytor.skan import Ogranicznik, lista_podstron, skanuj_strone
-    from audytor.skan.lista import crawl_delay_z_renderera
+    from audytor.crawler.tempo import RateLimiter, crawl_delay_from_renderer
+    from audytor.skan import lista_podstron, skanuj_strone
 
     lista = lista_podstron(z.url, {"podstrony": z.podstrony, "max_podstron": z.max_podstron})
     out = _folder("lista")
-    ogranicznik = Ogranicznik(1.0, crawl_delay_z_renderera(renderer))
+    limiter = RateLimiter(1.0, crawl_delay_from_renderer(renderer))   # wspólny z crawlerem (sprint 3)
     zad.loguj(f"Do sprawdzenia: {len(lista.adresy)} podstron, pominięto: {len(lista.pominiete)}")
     strony = []
     for i, url in enumerate(lista.adresy, 1):
-        ogranicznik.czekaj(url)
+        limiter.wait(url)
         zad.loguj(f"[{i}/{len(lista.adresy)}] axe-core: {url}")
         try:
             wynik, folder = skanuj_strone(renderer, url, out)
@@ -219,7 +219,7 @@ def _skan_listy(zad: Zadanie, renderer: Renderer, z: ZlecenieListy) -> dict[str,
         except Exception as exc:  # noqa: BLE001 – jak w workerze: zła podstrona nie przerywa skanu
             dane = {"url": url, "requested_url": url, "blad": str(exc) or type(exc).__name__, "problemy": []}
         finally:
-            ogranicznik.odwiedzono(url)
+            limiter.visited(url)
         strony.append(dane)
         zad.czesciowe.append({"url": dane["url"], "blad": dane.get("blad"),
                               "liczba": len(dane.get("problemy", []))})
