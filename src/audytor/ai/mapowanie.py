@@ -80,7 +80,7 @@ def alt_na_problem(wynik: WynikAlt, url_podstrony: str, obraz: ObrazNaStronie | 
 
 
 def ocen_migawke(folder: str | Path, klient: KlientLLM | None = None, *, pomin_brak_alt: bool = True,
-                 liczba_prob: int = 1, postep=None) -> WynikStrony:
+                 liczba_prob: int = 1, potwierdzenia: int = 0, postep=None) -> WynikStrony:
     """Ocena altów wszystkich obrazów z migawki -> `WynikStrony` (tylko problemy z F9).
 
     `pomin_brak_alt=True` – brak atrybutu alt zgłasza już axe-core (`image-alt`), więc go nie dublujemy.
@@ -106,7 +106,8 @@ def ocen_migawke(folder: str | Path, klient: KlientLLM | None = None, *, pomin_b
         if postep is not None:
             postep(i, len(obrazy), obraz)
         wynik = ocen_alt(obraz.alt, obraz.kontekst, obraz.src, obraz.w_linku,
-                         tekst_linku=obraz.tekst_linku, klient=klient, liczba_prob=liczba_prob)
+                         tekst_linku=obraz.tekst_linku, klient=klient, liczba_prob=liczba_prob,
+                         potwierdzenia=potwierdzenia)
         if (problem := alt_na_problem(wynik, url, obraz)) is not None:
             problemy.append(problem)
     if pominiete_powtorki:

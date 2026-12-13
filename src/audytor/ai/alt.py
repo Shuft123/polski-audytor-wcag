@@ -14,6 +14,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from .cache import CacheOcen, klucz
 from .klient import KlientLLM
 
 KRYTERIUM = "1.1.1"
@@ -49,6 +50,7 @@ class WynikAlt:
     zrodlo: str             # "regula" | "ai"
     kryterium: str = KRYTERIUM
     model: str | None = None  # nazwa modelu, gdy ocenił model
+    blad_modelu: bool = False  # model nie odpowiedział (sieć, timeout, zły JSON) – ocena nie jest ostateczna
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -146,14 +148,19 @@ def parsuj_odpowiedz(tekst: str) -> dict[str, Any]:
 
 def ocen_alt(alt: str | None, kontekst: str = "", src: str = "", w_linku: bool = False,
              obraz_opis: str | None = None, *, tekst_linku: str | None = None,
-             klient: KlientLLM | None = None, liczba_prob: int = 1) -> WynikAlt:
+             klient: KlientLLM | None = None, liczba_prob: int = 1, potwierdzenia: int = 0,
+             cache: CacheOcen | None = None) -> WynikAlt:
     """Ocena altu jednego obrazu.
 
     `alt=None` – brak atrybutu (zawsze błąd); `alt=""` – pusty alt (może być poprawny).
     `klient=None` – tryb „same reguły”: przypadki nierozstrzygnięte dostają werdykt "nieocenione".
-    `liczba_prob > 1` – model pytany kilka razy (temperatura TEMPERATURA_PROB); pewność = odsetek
-    odpowiedzi zgodnych z najczęstszą kategorią. Eksperyment do F15 – pewność wpisana przez model
-    jest nieskalibrowana (w sprincie 1 zawsze 1.0).
+
+    Pewność (F15) – liczba wpisana przez model jest nieskalibrowana (zawsze 1.0), więc liczymy ją ze zgodności:
+    - `potwierdzenia=K` – gdy pierwsza odpowiedź (niska temperatura) zgłasza problem, model jest pytany jeszcze
+      K razy z temperaturą TEMPERATURA_PROB; kategoria = większość, pewność = odsetek zgodnych odpowiedzi.
+      Obrazy ocenione jako poprawne kosztują jedno zapytanie (i tak nie tworzą problemu);
+    - `liczba_prob=N` (N > 1) – eksperyment ze sprintu 2: zawsze N zapytań z temperaturą TEMPERATURA_PROB.
+    `cache` – wynik modelu dla tego samego promptu i modelu jest brany z cache (`audytor.ai.cache`).
     """
     if (w := reguly(alt, w_linku, tekst_linku)):
         return w
@@ -161,25 +168,58 @@ def ocen_alt(alt: str | None, kontekst: str = "", src: str = "", w_linku: bool =
         return WynikAlt(NIEOCENIONE, NIEOCENIONE, 0.0, "Reguły nie rozstrzygają, a model jest wyłączony.", "regula")
 
     prompt = zbuduj_prompt(alt, kontekst, src, w_linku, obraz_opis)
-    temperatura = TEMPERATURA_PROB if liczba_prob > 1 else None
-    odpowiedzi: list[dict[str, Any]] = []
+    k = klucz("alt", WERSJA_PROMPTU, klient.nazwa_modelu, prompt, liczba_prob, potwierdzenia)
+    if cache is not None and (zapisany := cache.pobierz(k)) is not None:
+        return WynikAlt(**zapisany)
+
+    wynik = _ocen_modelem(alt, prompt, klient, liczba_prob, potwierdzenia)
+    if cache is not None and not wynik.blad_modelu:
+        cache.zapisz(k, wynik.to_dict())
+    return wynik
+
+
+def _zapytaj(klient: KlientLLM, prompt: str, temperatura: float | None, ile: int,
+             odpowiedzi: list[dict[str, Any]]) -> Exception | None:
+    """Pyta model `ile` razy, dopisuje poprawne odpowiedzi. Zwraca ostatni błąd (albo None)."""
     ostatni_blad: Exception | None = None
-    for _ in range(max(1, liczba_prob)):
+    for _ in range(max(0, ile)):
         try:
             odpowiedzi.append(parsuj_odpowiedz(klient.odpowiedz(SYSTEM, prompt, temperatura)))
         except Exception as exc:  # noqa: BLE001 – błąd sieci, timeout, zły JSON: obraz idzie do człowieka
             ostatni_blad = exc
+    return ostatni_blad
+
+
+def _glosuj(odpowiedzi: list[dict[str, Any]], liczba_pytan: int) -> tuple[str, float, dict[str, Any]]:
+    """Kategoria większości (remis – ta z pierwszej odpowiedzi) i pewność = zgodne / wszystkie pytania."""
+    licznik = Counter(o["kategoria"] for o in odpowiedzi)
+    najwiecej = max(licznik.values())
+    kategoria = next(o["kategoria"] for o in odpowiedzi if licznik[o["kategoria"]] == najwiecej)
+    pewnosc = round(licznik[kategoria] / max(1, liczba_pytan), 3)   # nieudane próby obniżają pewność
+    return kategoria, pewnosc, next(o for o in odpowiedzi if o["kategoria"] == kategoria)
+
+
+def _ocen_modelem(alt: str | None, prompt: str, klient: KlientLLM, liczba_prob: int,
+                  potwierdzenia: int) -> WynikAlt:
+    odpowiedzi: list[dict[str, Any]] = []
+    if liczba_prob > 1:
+        ostatni_blad = _zapytaj(klient, prompt, TEMPERATURA_PROB, liczba_prob, odpowiedzi)
+        liczba_pytan = liczba_prob
+    else:
+        ostatni_blad = _zapytaj(klient, prompt, None, 1, odpowiedzi)
+        liczba_pytan = 1
+        if odpowiedzi and potwierdzenia > 0 and WERDYKT[odpowiedzi[0]["kategoria"]] != "ok":
+            _zapytaj(klient, prompt, TEMPERATURA_PROB, potwierdzenia, odpowiedzi)
+            liczba_pytan += potwierdzenia
     if not odpowiedzi:
         return WynikAlt("do_weryfikacji", "niepewne", 0.0, f"Błąd modelu: {ostatni_blad}", "ai",
-                        model=klient.nazwa_modelu)
+                        model=klient.nazwa_modelu, blad_modelu=True)
 
-    if len(odpowiedzi) == 1:
+    if liczba_pytan == 1:
         d = odpowiedzi[0]
         kategoria, pewnosc = d["kategoria"], d["pewnosc"]
     else:
-        kategoria, ile = Counter(o["kategoria"] for o in odpowiedzi).most_common(1)[0]
-        pewnosc = round(ile / max(1, liczba_prob), 3)  # nieudane próby obniżają pewność
-        d = next(o for o in odpowiedzi if o["kategoria"] == kategoria)
+        kategoria, pewnosc, d = _glosuj(odpowiedzi, liczba_pytan)
 
     uzasadnienie = d["uzasadnienie"]
     if kategoria.startswith("pusty_") and alt and alt.strip():

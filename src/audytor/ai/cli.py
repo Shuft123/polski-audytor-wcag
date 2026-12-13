@@ -29,6 +29,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--bez-modelu", action="store_true", help="tylko reguły (źródło „heurystyka”)")
     parser.add_argument("--proby", type=int, default=1,
                         help="ile razy pytać model o każdy obraz; >1 = pewność z zgodności odpowiedzi (F15)")
+    parser.add_argument("--potwierdzenia", type=int, default=0,
+                        help="dodatkowe zapytania, gdy model zgłasza problem – pewność ze zgodności (F15)")
     parser.add_argument("--z-brakiem-alt", action="store_true",
                         help="zgłaszaj też brak atrybutu alt (domyślnie pomijany – zgłasza go axe-core)")
     return parser
@@ -54,6 +56,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         start = time.time()
         wynik = ocen_migawke(folder, klient, pomin_brak_alt=not args.z_brakiem_alt, liczba_prob=args.proby,
+                             potwierdzenia=args.potwierdzenia,
                              postep=postep if klient is not None else None)
         sciezka = zapisz_wynik(wynik, args.out / folder.name)
         pods = wynik.podsumowanie()

@@ -1,4 +1,6 @@
 """Moduł AI – ocena treści tekstowych (osoba 3). Sprint 2: ocena tekstu alternatywnego (F9, WCAG 1.1.1).
+Sprint 3: cel linku (F10, WCAG 2.4.4 – `audytor.ai.linki`), pewność ze zgodności odpowiedzi i cache ocen
+(F15 – `potwierdzenia`, `audytor.ai.cache`), krok w workerze (`audytor.worker.kroki.alt` / `linki`).
 
 Opis, wyniki i wnioski: docs/ai-ocena-alt.md.
 

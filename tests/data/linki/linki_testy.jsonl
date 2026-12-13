@@ -1,0 +1,22 @@
+// F10 – cel linku (WCAG 2.4.4). Sprint 3, osoba 3. Pola: nazwa, kontekst, naglowek, href, oczekiwany (ok | blad | do_weryfikacji).
+// Reguły: 1–6. Model (ogólna nazwa z kontekstem): 7–20 – po 7 przypadków OK i błędnych.
+{"nazwa": "Więcej", "kontekst": "", "naglowek": "", "href": "/aktualnosci/123", "oczekiwany": "blad"}
+{"nazwa": "»", "kontekst": "", "naglowek": "Aktualności", "href": "/aktualnosci?strona=2", "oczekiwany": "blad"}
+{"nazwa": "regulamin_konkursu_2026.pdf", "kontekst": "Załączniki:", "naglowek": "Konkurs plastyczny", "href": "/pliki/regulamin_konkursu_2026.pdf", "oczekiwany": "blad"}
+{"nazwa": "https://www.wasilkow.pl/kontakt", "kontekst": "Dane kontaktowe znajdziesz na stronie", "naglowek": "", "href": "https://www.wasilkow.pl/kontakt", "oczekiwany": "do_weryfikacji"}
+{"nazwa": "Strona główna", "kontekst": "", "naglowek": "", "href": "/", "oczekiwany": "ok"}
+{"nazwa": "Wniosek o dowód osobisty (PDF, 200 kB)", "kontekst": "Do pobrania", "naglowek": "Sprawy obywatelskie", "href": "/pliki/wniosek-do.pdf", "oczekiwany": "ok"}
+{"nazwa": "Czytaj dalej", "kontekst": "Przetarg na przebudowę ul. Lipowej – termin składania ofert upływa 20 grudnia.", "naglowek": "Przetargi", "href": "/przetargi/lipowa", "oczekiwany": "ok"}
+{"nazwa": "Sprawdź", "kontekst": "Zyskaj bonus do 500 zł przy odkupie starego smartfona i zakupie Galaxy S26", "naglowek": "Promocje", "href": "/promocje/odkup-galaxy", "oczekiwany": "ok"}
+{"nazwa": "kliknij tutaj", "kontekst": "Aby zgłosić awarię oświetlenia ulicznego, kliknij tutaj", "naglowek": "Zgłoś problem", "href": "/zgloszenia/oswietlenie", "oczekiwany": "ok"}
+{"nazwa": "Pobierz", "kontekst": "Wniosek o wydanie dowodu osobistego (PDF, 200 kB)", "naglowek": "Do pobrania", "href": "/pliki/wniosek.pdf", "oczekiwany": "ok"}
+{"nazwa": "0 komentarzy", "kontekst": "Test słuchawek JLab Epic Party – recenzja po miesiącu używania", "naglowek": "Blog", "href": "/blog/jlab-epic-party#komentarze", "oczekiwany": "ok"}
+{"nazwa": "Dowiedz się więcej", "kontekst": "Program „Czyste Powietrze” – dofinansowanie wymiany pieca do 135 tys. zł", "naglowek": "Dla mieszkańców", "href": "/czyste-powietrze", "oczekiwany": "ok"}
+{"nazwa": "Zobacz wszystkie", "kontekst": "", "naglowek": "Wiadomości", "href": "/wiadomosci", "oczekiwany": "ok"}
+{"nazwa": "tutaj", "kontekst": "Więcej informacji znajdziesz tutaj.", "naglowek": "", "href": "/informacje", "oczekiwany": "blad"}
+{"nazwa": "Więcej", "kontekst": "Sprawdź także inne nasze materiały.", "naglowek": "", "href": "/materialy", "oczekiwany": "blad"}
+{"nazwa": "Szczegóły", "kontekst": "Kliknij, aby dowiedzieć się więcej.", "naglowek": "", "href": "/szczegoly?id=77", "oczekiwany": "blad"}
+{"nazwa": "Czytaj więcej", "kontekst": "Zapraszamy do lektury.", "naglowek": "Aktualności", "href": "/aktualnosci/2026/12/3", "oczekiwany": "blad"}
+{"nazwa": "Zobacz", "kontekst": "Kliknij przycisk, aby przejść dalej.", "naglowek": "", "href": "/galeria/44", "oczekiwany": "blad"}
+{"nazwa": "Więcej", "kontekst": "Ogłoszenia Komunikaty Wydarzenia", "naglowek": "", "href": "/ogloszenia", "oczekiwany": "blad"}
+{"nazwa": "Przejdź", "kontekst": "Kliknij przycisk poniżej.", "naglowek": "Ważne", "href": "/wazne", "oczekiwany": "blad"}

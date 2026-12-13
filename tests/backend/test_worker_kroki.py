@@ -96,7 +96,7 @@ def skan(sesje, ustawienia, monkeypatch):
 
 def test_default_steps_have_one_file_per_module():
     kroki = domyslne_kroki()
-    assert [k.nazwa for k in kroki.podstrony] == ["alt", "fokus"]
+    assert [k.nazwa for k in kroki.podstrony] == ["alt", "linki", "fokus"]
     assert [k.nazwa for k in kroki.skanu] == ["deklaracja"]
     assert next(k for k in kroki.podstrony if k.nazwa == "fokus").tylko_startowa
 
