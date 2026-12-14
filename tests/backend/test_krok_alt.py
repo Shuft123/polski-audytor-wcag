@@ -251,3 +251,22 @@ def test_options_from_parameters_and_environment():
     assert not krok_alt.OpcjeAlt.z_parametrow({"alt_model": False}, env={"AUDYTOR_AI_W_SKANIE": "1"}).model
     o = krok_alt.OpcjeAlt.z_parametrow({"alt_max_obrazow": "9999", "alt_potwierdzenia": "x", "alt_wizja": 1}, env={})
     assert (o.max_obrazow, o.potwierdzenia, o.wizja) == (krok_alt.MAX_OBRAZOW, 2, True)   # wizja działa też bez modelu tekstowego
+
+
+def test_cache_hits_do_not_use_up_model_limit(tmp_path, klient, czysty_stan):
+    """Recenzja PR #45: limit alt_max_obrazow liczy tylko zapytania do modelu – kolejne skany oceniają kolejne obrazy."""
+    parametry = {"alt_model": True, "alt_max_obrazow": 1, "alt_potwierdzenia": 0}
+    for i in range(3):
+        krok_alt.ocen_alty(kontekst(migawka(tmp_path, nazwa=f"skan{i}"), parametry, skan_id=10 + i))
+    assert len(klient.wywolania) == 3                 # każdy skan: 1 nowe zapytanie, reszta z cache
+    ctx = kontekst(migawka(tmp_path, nazwa="skan4"), parametry, skan_id=20)
+    krok_alt.ocen_alty(ctx)
+    assert len(klient.wywolania) == 3                 # wszystko już w cache – nic nieocenionego
+    assert not any("nieocenione" in o for o in ctx.wynik.ostrzezenia)
+
+
+def test_cache_used_when_scan_time_is_short(tmp_path, klient):
+    krok_alt.ocen_alty(kontekst(migawka(tmp_path, nazwa="p1"), {"alt_model": True}))
+    ctx = kontekst(migawka(tmp_path, nazwa="p2"), {"alt_model": True}, pozostalo=krok_alt.ZAPAS_S - 1)
+    krok_alt.ocen_alty(ctx)
+    assert len(klient.wywolania) == 3 and ctx.wynik.ostrzezenia == []

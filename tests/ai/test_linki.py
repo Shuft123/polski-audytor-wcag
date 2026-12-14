@@ -180,3 +180,17 @@ def test_test_set_with_perfect_model():
 
     s = podsumuj(ewaluuj_linki(przyklady, Wyrocznia(), potwierdzenia=2))
     assert s["trafnosc"] == (20, 20) and s["trafnosc_ai"] == (14, 14)
+
+
+# --- poprawki po recenzji PR #45 ------------------------------------------------------------------
+
+def test_link_failed_confirmation_not_cached_and_time_limit():
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    cache = CacheOcen()
+    w = ocen_link("Więcej", "x y z", klient=Atrapa(NIEJASNY, TimeoutError(), TimeoutError()), potwierdzenia=2,
+                  cache=cache)
+    assert w.nieudane_proby == 2 and len(cache) == 0
+    assert ocen_link("Więcej", "x y z", klient=Atrapa(OK), cache=cache, tylko_cache=True) is None
+    with pytest.raises(SoftTimeLimitExceeded):
+        ocen_link("Więcej", "x y z", klient=Atrapa(SoftTimeLimitExceeded()))

@@ -109,3 +109,15 @@ def test_no_snapshot():
                             parametry={}, otworz=None, pozostalo_s=lambda: 400.0)
     krok_linki.ocen_linki(ctx)
     assert ctx.wynik.ostrzezenia == ["Ocena linków pominięta – brak migawki DOM podstrony"]
+
+
+def test_link_cache_hits_do_not_use_up_limit(tmp_path, monkeypatch):
+    atrapa = Atrapa()
+    monkeypatch.setattr(krok_alt, "_klient_ai", lambda: atrapa)
+    parametry = {"alt_model": True, "linki_max": 1}
+    krok_linki.ocen_linki(kontekst(tmp_path, parametry, skan_id=1))
+    krok_linki.ocen_linki(kontekst(tmp_path, parametry, skan_id=2))
+    assert atrapa.wywolania == 2                      # 2 ogólne linki, po jednym nowym na skan
+    ctx = kontekst(tmp_path, parametry, skan_id=3)
+    krok_linki.ocen_linki(ctx)
+    assert atrapa.wywolania == 2 and ctx.wynik.ostrzezenia == []

@@ -24,6 +24,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from celery.exceptions import SoftTimeLimitExceeded
+
 from audytor.wyniki import Problem, Status, Waga, Zrodlo
 
 from .alt import PROG_PEWNOSCI, TEMPERATURA_PROB, _glosuj
@@ -88,6 +90,8 @@ class WynikLinku:
     kryterium: str = KRYTERIUM_LINKU
     model: str | None = None
     blad_modelu: bool = False
+    nieudane_proby: int = 0   # zapytania bez odpowiedzi – taki wynik nie trafia do cache
+    z_cache: bool = False     # wynik z cache – nie zużywa limitu zapytań do modelu
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -239,12 +243,13 @@ def parsuj_odpowiedz_linku(tekst: str) -> dict[str, Any]:
 
 def ocen_link(nazwa: str, kontekst: str = "", naglowek: str = "", href: str = "", *,
               klient: KlientLLM | None = None, potwierdzenia: int = 0,
-              cache: CacheOcen | None = None) -> WynikLinku:
+              cache: CacheOcen | None = None, tylko_cache: bool = False) -> WynikLinku | None:
     """Ocena celu jednego linku. `klient=None` – same reguły (ogólne linki z kontekstem: „nieocenione”).
 
     Pewność jak w ocenie altu (F15): gdy pierwsza odpowiedź zgłasza problem, model jest pytany jeszcze
     `potwierdzenia` razy; pewność = odsetek zgodnych odpowiedzi. Pojedyncza odpowiedź „ok” ma pewność 1.0
     (i tak nie tworzy problemu), pojedyncza odpowiedź z problemem – 0.5 (niepotwierdzona).
+    Do cache trafiają tylko pełne oceny (bez nieudanych zapytań). `tylko_cache=True` – wynik z cache albo None.
     """
     if (w := reguly_linku(nazwa, kontekst, naglowek)):
         return w
@@ -254,7 +259,9 @@ def ocen_link(nazwa: str, kontekst: str = "", naglowek: str = "", href: str = ""
     prompt = zbuduj_prompt_linku(nazwa, kontekst, naglowek, href)
     k = klucz("link", WERSJA_PROMPTU_LINKU, klient.nazwa_modelu, prompt, potwierdzenia)
     if cache is not None and (zapisany := cache.pobierz(k)) is not None:
-        return WynikLinku(**zapisany)
+        return WynikLinku(**{**zapisany, "z_cache": True})
+    if tylko_cache:
+        return None
 
     odpowiedzi: list[dict[str, Any]] = []
     ostatni_blad: Exception | None = None
@@ -264,6 +271,8 @@ def ocen_link(nazwa: str, kontekst: str = "", naglowek: str = "", href: str = ""
         for _ in range(ile):
             try:
                 odpowiedzi.append(parsuj_odpowiedz_linku(klient.odpowiedz(SYSTEM_LINKU, prompt, temperatura)))
+            except SoftTimeLimitExceeded:   # limit czasu zadania Celery – kończymy skan
+                raise
             except Exception as exc:  # noqa: BLE001 – sieć, timeout, zły JSON
                 ostatni_blad = exc
 
@@ -284,8 +293,9 @@ def ocen_link(nazwa: str, kontekst: str = "", naglowek: str = "", href: str = ""
     werdykt = WERDYKT_LINKU[kategoria]
     if werdykt == "blad" and pewnosc < PROG_PEWNOSCI:
         werdykt = "do_weryfikacji"
-    wynik = WynikLinku(werdykt, kategoria, pewnosc, d["uzasadnienie"], "ai", model=klient.nazwa_modelu)
-    if cache is not None:
+    wynik = WynikLinku(werdykt, kategoria, pewnosc, d["uzasadnienie"], "ai", model=klient.nazwa_modelu,
+                       nieudane_proby=liczba_pytan - len(odpowiedzi))
+    if cache is not None and not wynik.nieudane_proby:
         cache.zapisz(k, wynik.to_dict())
     return wynik
 

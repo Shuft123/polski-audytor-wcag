@@ -172,13 +172,19 @@ def ocen_alty(ctx: KontekstPodstrony) -> None:
     for obraz, wynik in ocenione:
         wynik = wynik or opisy.niezgodne.get(obraz.selektor)
         if wynik is None:
-            if klient is None or do_modelu >= opcje.max_obrazow or ctx.pozostalo_s() < ZAPAS_S:
+            if klient is None:
                 nieocenione += 1
                 continue
-            do_modelu += 1
+            # Limit i budżet czasu liczą tylko zapytania do modelu – wyniki z cache są zawsze brane.
+            tylko_cache = do_modelu >= opcje.max_obrazow or ctx.pozostalo_s() < ZAPAS_S
             wynik = ocen_alt(obraz.alt, obraz.kontekst, obraz.src, obraz.w_linku, opisy.teksty.get(obraz.selektor),
                              tekst_linku=obraz.tekst_linku, klient=klient,
-                             potwierdzenia=opcje.potwierdzenia, cache=cache)
+                             potwierdzenia=opcje.potwierdzenia, cache=cache, tylko_cache=tylko_cache)
+            if wynik is None:
+                nieocenione += 1
+                continue
+            if not wynik.z_cache:
+                do_modelu += 1
             if wynik.blad_modelu:
                 bledy += 1
                 bledy_z_rzedu += 1

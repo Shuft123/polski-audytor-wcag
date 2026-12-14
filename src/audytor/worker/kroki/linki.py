@@ -64,12 +64,17 @@ def ocen_linki(ctx: KontekstPodstrony) -> None:
         widziane.add(k)
         wynik = reguly_linku(link.nazwa, link.kontekst, link.naglowek)
         if wynik is None:
-            if klient is None or do_modelu >= limit or ctx.pozostalo_s() < krok_alt.ZAPAS_S:
+            if klient is None:
                 nieocenione += 1
                 continue
-            do_modelu += 1
+            tylko_cache = do_modelu >= limit or ctx.pozostalo_s() < krok_alt.ZAPAS_S   # limit = zapytania do modelu
             wynik = ocen_link(link.nazwa, link.kontekst, link.naglowek, link.href, klient=klient,
-                              potwierdzenia=opcje_alt.potwierdzenia, cache=cache)
+                              potwierdzenia=opcje_alt.potwierdzenia, cache=cache, tylko_cache=tylko_cache)
+            if wynik is None:
+                nieocenione += 1
+                continue
+            if not wynik.z_cache:
+                do_modelu += 1
             if wynik.blad_modelu:
                 bledy += 1
                 bledy_z_rzedu += 1
