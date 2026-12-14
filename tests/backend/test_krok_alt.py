@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from PIL import Image
 
 from audytor.ai.cache import CacheOcen
 from audytor.worker.kroki import KontekstPodstrony
@@ -203,10 +204,11 @@ def test_image_description_goes_into_prompt(tmp_path, klient, monkeypatch):
         otwarcia.append(url)
         yield SimpleNamespace(page="strona", final_url=url)
 
-    monkeypatch.setattr(krok_alt, "_klient_wizji", lambda: SimpleNamespace(nazwa_modelu="gemma"))
-    monkeypatch.setattr(wizja, "zrzut_elementu", lambda page, sel: b"png")
-    monkeypatch.setattr(wizja, "opisz_obraz",
-                        lambda obraz, kl: wizja.OpisObrazu(opis="Plac zabaw przed budynkiem", teksty=[]))
+    # Każdy obraz to inny plik (inny kolor) – ten sam plik zostałby opisany raz (cache opisów).
+    kolory = iter([(200, 0, 0), (0, 200, 0), (0, 0, 200)])
+    monkeypatch.setattr(wizja, "zrzut_elementu", lambda page, sel: Image.new("RGB", (40, 40), next(kolory)))
+    monkeypatch.setattr(krok_alt, "_klient_wizji", lambda: SimpleNamespace(
+        nazwa_modelu="gemma", odpowiedz=lambda *a: '{"opis": "Plac zabaw przed budynkiem", "teksty": [], "pasuje": true}'))
     ctx = kontekst(migawka(tmp_path), {"alt_model": True, "alt_wizja": True, "alt_max_wizja": 2}, otworz=otworz)
     krok_alt.ocen_alty(ctx)
 
@@ -248,4 +250,4 @@ def test_options_from_parameters_and_environment():
     assert krok_alt.OpcjeAlt.z_parametrow({}, env={"AUDYTOR_AI_W_SKANIE": "1"}).model
     assert not krok_alt.OpcjeAlt.z_parametrow({"alt_model": False}, env={"AUDYTOR_AI_W_SKANIE": "1"}).model
     o = krok_alt.OpcjeAlt.z_parametrow({"alt_max_obrazow": "9999", "alt_potwierdzenia": "x", "alt_wizja": 1}, env={})
-    assert (o.max_obrazow, o.potwierdzenia, o.wizja) == (krok_alt.MAX_OBRAZOW, 2, False)   # wizja tylko z modelem
+    assert (o.max_obrazow, o.potwierdzenia, o.wizja) == (krok_alt.MAX_OBRAZOW, 2, True)   # wizja działa też bez modelu tekstowego

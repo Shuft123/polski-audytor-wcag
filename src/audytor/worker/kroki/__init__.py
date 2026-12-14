@@ -8,6 +8,7 @@ i edytuje tylko go – dzięki temu równoległe PR-y nie kolidują:
 |-----------------|-------|------------------------------|----------|-------------------------------------------|
 | `alt.py`        | 3     | ocena tekstu alternatywnego  | podstrona| problemy (`ctx.dodaj_problemy`)           |
 | `linki.py`      | 3     | ocena celu linków (F10)      | podstrona| problemy (`ctx.dodaj_problemy`)           |
+| `opisy.py`      | 4     | opisy obrazów dla `alt`      | (w `alt`)| `opisy-obrazow.json` w folderze podstrony |
 | `fokus.py`      | 4     | test widoczności fokusu      | podstrona| `ctx.fokus` → tabela `wynik_fokusu`       |
 | `deklaracja.py` | 5     | wykrycie i walidacja deklar. | skan     | `ctx.deklaracja` → tabela `wynik_deklaracji` |
 
@@ -28,6 +29,8 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from celery.exceptions import SoftTimeLimitExceeded
 
 from audytor.ustawienia import Ustawienia
 from audytor.wyniki import Problem, WynikStrony
@@ -156,6 +159,8 @@ def uruchom_kroki_podstrony(kroki: Iterable[KrokPodstrony], ctx: KontekstPodstro
             continue
         try:
             krok.funkcja(ctx)
+        except SoftTimeLimitExceeded:   # limit czasu zadania: kończymy skan, a nie tylko ten krok
+            raise
         except Exception as exc:   # krok nie może zepsuć skanu – axe-core i tak jest zapisany
             log.warning("Skan #%s, %s: %s", ctx.skan_id, ctx.url, _opis(krok.nazwa, exc), exc_info=True)
             ctx.wynik.ostrzezenia.append(_opis(krok.nazwa, exc))
@@ -170,6 +175,8 @@ def uruchom_kroki_skanu(kroki: Iterable[KrokSkanu], ctx: KontekstSkanu) -> list[
             continue
         try:
             krok.funkcja(ctx)
+        except SoftTimeLimitExceeded:   # limit czasu zadania: kończymy skan, a nie tylko ten krok
+            raise
         except Exception as exc:
             log.warning("Skan #%s: %s", ctx.skan_id, _opis(krok.nazwa, exc), exc_info=True)
             bledy.append(_opis(krok.nazwa, exc))

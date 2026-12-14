@@ -98,7 +98,6 @@ def test_default_steps_have_one_file_per_module():
     kroki = domyslne_kroki()
     assert [k.nazwa for k in kroki.podstrony] == ["alt", "linki", "fokus"]
     assert [k.nazwa for k in kroki.skanu] == ["deklaracja"]
-    assert next(k for k in kroki.podstrony if k.nazwa == "fokus").tylko_startowa
 
 
 def test_default_steps_save_declaration_for_scan(sesje, skan, udawana_deklaracja):
@@ -204,3 +203,17 @@ def test_page_steps_skipped_when_scan_time_is_up():
 
     assert wywolane == []
     assert wynik.ostrzezenia == ["Krok „fokus” pominięty – przekroczony czas skanu"]
+
+
+def test_task_time_limit_ends_the_scan(sesje, skan):
+    """Limit czasu Celery w kroku oznacza skan jako błąd – nie jest zwykłym błędem kroku (recenzja PR #25)."""
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    wywolane = []
+
+    def wolny(ctx):
+        wywolane.append(ctx.url)
+        raise SoftTimeLimitExceeded()
+
+    status, _ = skan(Kroki(podstrony=(KrokPodstrony("alt", wolny),)))
+    assert status == StatusSkanu.BLAD and len(wywolane) == 1

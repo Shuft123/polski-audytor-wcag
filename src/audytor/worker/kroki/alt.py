@@ -19,8 +19,8 @@ Włączanie modelu – parametry skanu (`parametry` w POST /skany) mają pierwsz
 | `alt_model`         | AUDYTOR_AI_W_SKANIE        | false     | ocena modelem (bez niego same reguły, jak w CI)|
 | `alt_max_obrazow`   | –                          | 20        | ile obrazów na podstronę może trafić do modelu |
 | `alt_potwierdzenia` | –                          | 2         | dodatkowe zapytania, gdy model zgłasza problem |
-| `alt_wizja`         | AUDYTOR_AI_WIZJA_W_SKANIE  | false     | opis obrazu modelem wizyjnym (`obraz_opis`)    |
-| `alt_max_wizja`     | –                          | 10        | ile obrazów na podstronę może dostać opis      |
+| `alt_wizja`         | AUDYTOR_AI_WIZJA_W_SKANIE  | false     | model wizyjny: czy alt pasuje do obrazu i opis |
+| `alt_max_wizja`     | –                          | 10        | ile nowych obrazów na podstronę (bez cache)    |
 
 Backend modelu: zmienne AUDYTOR_AI_* (docs/ai-ocena-alt.md), model wizyjny: AUDYTOR_WIZJA_*
 (docs/ai-wizja-fokus.md), cache ocen: AUDYTOR_AI_CACHE (`audytor.ai.cache`).
@@ -34,17 +34,17 @@ from __future__ import annotations
 
 import logging
 import os
-from contextlib import ExitStack
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
-from audytor.ai import WynikAlt, alt_na_problem, obrazy_z_migawki, ocen_alt, reguly
+from audytor.ai import alt_na_problem, obrazy_z_migawki, ocen_alt, reguly
 from audytor.ai.alt import NIEOCENIONE
 from audytor.ai.cache import CacheOcen
 from audytor.ai.obrazy import ObrazNaStronie
 
 from . import KontekstPodstrony, KrokPodstrony
+from .opisy import OpisyPodstrony, opisz_obrazy
 
 log = logging.getLogger(__name__)
 
@@ -95,7 +95,7 @@ class OpcjeAlt:
             model=model,
             max_obrazow=_int(parametry.get("alt_max_obrazow"), DOMYSLNIE_MAX_OBRAZOW, 0, MAX_OBRAZOW),
             potwierdzenia=_int(parametry.get("alt_potwierdzenia"), DOMYSLNIE_POTWIERDZENIA, 0, MAX_POTWIERDZEN),
-            wizja=model and wizja,             # opis obrazu bez modelu tekstowego nic nie daje
+            wizja=wizja,                       # bez modelu tekstowego: tylko zgodność altu z obrazem
             max_wizja=_int(parametry.get("alt_max_wizja"), DOMYSLNIE_MAX_WIZJA, 0, MAX_WIZJA),
         )
 
@@ -140,36 +140,6 @@ def _kandydaci(obrazy: list[ObrazNaStronie]) -> tuple[list[ObrazNaStronie], int]
     return wynik, powtorki
 
 
-class _Wizja:
-    """Opis obrazów modelem wizyjnym – strona otwierana raz na podstronę, dopiero gdy pierwszy obraz tego wymaga."""
-
-    def __init__(self, ctx: KontekstPodstrony, stos: ExitStack, limit: int) -> None:
-        self.ctx, self.stos, self.limit = ctx, stos, limit
-        self.klient = None
-        self.strona = None
-        self.uzyte = 0
-        self.wylaczona = limit <= 0
-        self.powod: str | None = None
-
-    def opis(self, obraz: ObrazNaStronie) -> str | None:
-        if self.wylaczona or self.uzyte >= self.limit or not potrzebuje_opisu(obraz):
-            return None
-        from audytor.wizja import opisz_obraz, zrzut_elementu
-
-        try:
-            if self.klient is None:
-                self.klient = _klient_wizji()
-            if self.strona is None:
-                self.strona = self.stos.enter_context(self.ctx.otworz(self.ctx.url)).page
-        except Exception as exc:   # noqa: BLE001 – strona nie wstała: ocena idzie dalej bez opisów
-            self.wylaczona, self.powod = True, f"opis obrazów wyłączony – {exc}"[:200]
-            return None
-        self.uzyte += 1
-        obraz_png = zrzut_elementu(self.strona, obraz.selektor)
-        opis = opisz_obraz(obraz_png, self.klient) if obraz_png else None
-        return opis.do_promptu() if opis else None
-
-
 def ocen_alty(ctx: KontekstPodstrony) -> None:
     """Ocena altów obrazów podstrony – problemy przez `ctx.dodaj_problemy()`."""
     if ctx.folder is None or not (ctx.folder / "dom.html").is_file():
@@ -186,45 +156,52 @@ def ocen_alty(ctx: KontekstPodstrony) -> None:
 
     kandydaci, powtorki = _kandydaci(obrazy_z_migawki(ctx.folder))
     cache = _cache()
+    ocenione = [(obraz, reguly(obraz.alt, obraz.w_linku, obraz.tekst_linku)) for obraz in kandydaci]
+
+    # Najpierw wszystkie opisy (model wizyjny), potem wszystkie oceny (model tekstowy) – kroki/opisy.py.
+    opisy = OpisyPodstrony()
+    if opcje.wizja:
+        nierozstrzygniete = [obraz for obraz, wynik in ocenione if wynik is None][:opcje.max_obrazow]
+        do_wizji = [o for o in nierozstrzygniete if potrzebuje_opisu(o) and (klient is not None or o.alt.strip())]
+        opisy = opisz_obrazy(ctx, do_wizji, _klient_wizji, opcje.max_wizja, cache, opisy=klient is not None)
+
     problemy = []
     do_modelu = nieocenione = bledy_z_rzedu = bledy = 0
     trafienia_przed = cache.trafienia
 
-    with ExitStack() as stos:
-        wizja = _Wizja(ctx, stos, opcje.max_wizja if opcje.wizja else 0)
-        for obraz in kandydaci:
-            wynik: WynikAlt | None = reguly(obraz.alt, obraz.w_linku, obraz.tekst_linku)
-            if wynik is None:
-                if klient is None or do_modelu >= opcje.max_obrazow or ctx.pozostalo_s() < ZAPAS_S:
-                    nieocenione += 1
-                    continue
-                do_modelu += 1
-                wynik = ocen_alt(obraz.alt, obraz.kontekst, obraz.src, obraz.w_linku, wizja.opis(obraz),
-                                 tekst_linku=obraz.tekst_linku, klient=klient,
-                                 potwierdzenia=opcje.potwierdzenia, cache=cache)
-                if wynik.blad_modelu:
-                    bledy += 1
-                    bledy_z_rzedu += 1
-                    nieocenione += 1
-                    if bledy_z_rzedu >= MAX_BLEDOW_MODELU:
-                        log.warning("Skan #%s: model nie odpowiada (%s) – dalej same reguły",
-                                    ctx.skan_id, wynik.uzasadnienie)
-                        _bez_modelu.add(ctx.skan_id)
-                        klient = None
-                    continue
-                bledy_z_rzedu = 0
-            if wynik.werdykt == NIEOCENIONE:
+    for obraz, wynik in ocenione:
+        wynik = wynik or opisy.niezgodne.get(obraz.selektor)
+        if wynik is None:
+            if klient is None or do_modelu >= opcje.max_obrazow or ctx.pozostalo_s() < ZAPAS_S:
                 nieocenione += 1
-            elif (problem := alt_na_problem(wynik, ctx.url, obraz)) is not None:
-                problemy.append(problem)
+                continue
+            do_modelu += 1
+            wynik = ocen_alt(obraz.alt, obraz.kontekst, obraz.src, obraz.w_linku, opisy.teksty.get(obraz.selektor),
+                             tekst_linku=obraz.tekst_linku, klient=klient,
+                             potwierdzenia=opcje.potwierdzenia, cache=cache)
+            if wynik.blad_modelu:
+                bledy += 1
+                bledy_z_rzedu += 1
+                nieocenione += 1
+                if bledy_z_rzedu >= MAX_BLEDOW_MODELU:
+                    log.warning("Skan #%s: model nie odpowiada (%s) – dalej same reguły",
+                                ctx.skan_id, wynik.uzasadnienie)
+                    _bez_modelu.add(ctx.skan_id)
+                    klient = None
+                continue
+            bledy_z_rzedu = 0
+        if wynik.werdykt == NIEOCENIONE:
+            nieocenione += 1
+        elif (problem := alt_na_problem(wynik, ctx.url, obraz)) is not None:
+            problemy.append(problem)
 
     ctx.dodaj_problemy(problemy)
     _ostrzezenia(ctx, opcje, nieocenione=nieocenione, bledy=bledy, powtorki=powtorki,
-                 z_cache=cache.trafienia - trafienia_przed, wizja=wizja)
+                 z_cache=cache.trafienia - trafienia_przed, opisy=opisy)
 
 
 def _ostrzezenia(ctx: KontekstPodstrony, opcje: OpcjeAlt, *, nieocenione: int, bledy: int, powtorki: int,
-                 z_cache: int, wizja: _Wizja) -> None:
+                 z_cache: int, opisy: OpisyPodstrony) -> None:
     if nieocenione:
         if not opcje.model:
             powod = "model wyłączony – parametr alt_model"
@@ -235,10 +212,9 @@ def _ostrzezenia(ctx: KontekstPodstrony, opcje: OpcjeAlt, *, nieocenione: int, b
         ctx.wynik.ostrzezenia.append(f"Ocena altów: nieocenione obrazy – {nieocenione} ({powod})")
     if bledy:
         ctx.wynik.ostrzezenia.append(f"Ocena altów: model nie odpowiedział – obrazy: {bledy}")
-    if wizja.powod:
-        ctx.wynik.ostrzezenia.append(f"Ocena altów: {wizja.powod}")
+    ctx.wynik.ostrzezenia.extend(f"Ocena altów: {o}" for o in opisy.ostrzezenia)
     log.info("Skan #%s, %s: alty – %d powtórek pominiętych, %d ocen z cache, %d opisów obrazów",
-             ctx.skan_id, ctx.url, powtorki, z_cache, wizja.uzyte)
+             ctx.skan_id, ctx.url, powtorki, z_cache, len(opisy.teksty))
 
 
 KROK = KrokPodstrony(nazwa="alt", funkcja=ocen_alty)

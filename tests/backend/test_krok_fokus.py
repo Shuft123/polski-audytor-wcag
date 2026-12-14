@@ -41,5 +41,42 @@ def test_step_skipped_with_warning_when_time_is_short():
     assert wynik.ostrzezenia == ["Test fokusu pominięty – za mało czasu skanu"]
 
 
-def test_step_runs_only_on_start_page():
-    assert krok_fokusu.KROK.nazwa == "fokus" and krok_fokusu.KROK.tylko_startowa
+def test_subpage_is_not_opened_when_only_start_page_is_tested(tmp_path):
+    """Lista podstron (bez trybu „witryna”) działa jak w sprincie 2: fokus tylko na stronie startowej."""
+    def otworz(_url):
+        raise AssertionError("strona nie powinna być otwierana")
+
+    wynik = WynikStrony(url=START + "kontakt", requested_url=START + "kontakt", sprawdzono="2026-12-14T12:00:00+00:00")
+    ctx = KontekstPodstrony(skan_id=1, wynik=wynik, folder=tmp_path, jest_startowa=False, ustawienia=None,
+                            parametry={}, otworz=otworz, pozostalo_s=lambda: 400)
+    krok_fokusu.KROK.funkcja(ctx)
+    assert ctx.fokus is None and wynik.ostrzezenia == []
+
+
+def test_error_page_is_not_a_template(tmp_path):
+    def otworz(_url):
+        raise AssertionError("strona nie powinna być otwierana")
+
+    (tmp_path / "dom.html").write_text("<html><body></body></html>", encoding="utf-8")
+    wynik = WynikStrony(url=START + "x", requested_url=START + "x", sprawdzono="2026-12-14T12:00:00+00:00",
+                        http_status=500)
+    ctx = KontekstPodstrony(skan_id=1, wynik=wynik, folder=tmp_path, jest_startowa=False, ustawienia=None,
+                            parametry={"tryb": "witryna"}, otworz=otworz, pozostalo_s=lambda: 400)
+    krok_fokusu.KROK.funkcja(ctx)
+    assert ctx.fokus is None
+
+
+@pytest.mark.parametrize(
+    ("parametry", "oczekiwane"),
+    [
+        ({}, 1),
+        ({"tryb": "lista"}, 1),
+        ({"tryb": "witryna"}, krok_fokusu.FOKUS_PODSTRON_WITRYNA),
+        ({"tryb": "witryna", "fokus_max_podstron": 1}, 1),         # parametr ma pierwszeństwo przed trybem
+        ({"fokus_max_podstron": "6"}, 6),
+        ({"fokus_max_podstron": 999}, krok_fokusu.MAX_FOKUS_PODSTRON),
+        ({"fokus_max_podstron": "abc"}, 1),
+    ],
+)
+def test_number_of_pages(parametry, oczekiwane):
+    assert krok_fokusu.max_podstron(parametry) == oczekiwane
