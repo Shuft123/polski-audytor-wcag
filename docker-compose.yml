@@ -10,6 +10,17 @@ x-audytor: &audytor
     AUDYTOR_DB_URL: postgresql+psycopg://audytor:audytor@postgres:5432/audytor
     AUDYTOR_REDIS_URL: redis://redis:6379/0
     AUDYTOR_WYNIKI_DIR: /app/wyniki
+    # Modele AI (F9, F10) – domyślnie wyłączone, skan działa na samych regułach. Adres modelu widziany z kontenera:
+    # Ollama na tym komputerze = host.docker.internal, wspólny serwer = adres Tailscale (docs/ai-zdalny-model.md).
+    AUDYTOR_AI_W_SKANIE: ${AUDYTOR_AI_W_SKANIE:-0}
+    AUDYTOR_AI_WIZJA_W_SKANIE: ${AUDYTOR_AI_WIZJA_W_SKANIE:-0}
+    AUDYTOR_AI_URL: ${DOCKER_AI_URL:-http://host.docker.internal:11434/v1}
+    AUDYTOR_WIZJA_URL: ${DOCKER_AI_URL:-http://host.docker.internal:11434/v1}
+    AUDYTOR_AI_MODEL: ${AUDYTOR_AI_MODEL:-}
+    AUDYTOR_WIZJA_MODEL: ${AUDYTOR_WIZJA_MODEL:-}
+    AUDYTOR_AI_CACHE: /app/wyniki/ai-cache.sqlite     # wspólny dla procesów workera, przeżywa restart
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
   volumes:
     - wyniki:/app/wyniki
 

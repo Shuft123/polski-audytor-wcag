@@ -22,12 +22,16 @@ from PIL import Image, ImageDraw
 from playwright.sync_api import Page
 
 from .pomiar import PomiarFokusu, obraz_porownania, zmierz
+from .witryna import StanWitryny, klucz_elementu, rodzaj_elementu
 
 # Margines wokół elementu w zrzutach (px) – obwódka fokusu bywa rysowana na zewnątrz elementu.
 MARGINES = 10
 # Po tylu kolejnych Tabach na tym samym elemencie uznajemy, że to pułapka klawiaturowa (2.1.2).
 LIMIT_PULAPKI = 3
 MAX_FRAGMENT_HTML = 2000
+# Na podstronach elementy znane z innych stron przechodzimy bez zrzutów (kilkadziesiąt ms na sztukę).
+MAX_TABOW = 400
+PAUZA_ZNANE_MS = 30
 # Test fokusu porównuje piksele, nie używa modelu AI – źródło "heurystyka" (kontrakt danych, sekcja 2.4).
 ZRODLO = "heurystyka"
 
@@ -86,6 +90,12 @@ _JS_AKTYWNY = """
   return {
     selektor: selektor(el),
     tag: el.localName,
+    id: el.id || '',
+    typ: el.getAttribute('type') || '',
+    href: el.getAttribute('href') || '',
+    klasy: el.getAttribute('class') || '',
+    klasy_przodkow: [el.parentElement, el.parentElement && el.parentElement.parentElement]
+      .map(p => p ? p.localName + '.' + (p.getAttribute('class') || '') : '').join('>'),
     rola: el.getAttribute('role') || '',
     nazwa: nazwa.slice(0, 120),
     fragment_html: el.outerHTML.slice(0, 2000),
@@ -128,6 +138,8 @@ class KrokFokusu:
     pomiar: PomiarFokusu | None = None
     werdykt: str = ""                  # ok | slaby | brak | niewidoczny | zgubiony
     plik_porownania: str | None = None
+    klucz: str = ""                    # ten sam element na innej podstronie (witryna.py)
+    rodzaj: str = ""                   # elementy o tym samym wyglądzie (witryna.py)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -154,11 +166,14 @@ class WynikFokusu:
     problemy: list[dict[str, Any]] = field(default_factory=list)
     ostrzezenia: list[str] = field(default_factory=list)
     sprawdzono: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    pominiete_znane: int | None = None   # elementy zbadane na innych podstronach; None = sprawdzano wszystkie
 
     def podsumowanie(self) -> dict[str, int]:
         licznik = {"kroki": len(self.kroki), "ok": 0, "slaby": 0, "brak": 0, "niewidoczny": 0, "zgubiony": 0}
         for krok in self.kroki:
             licznik[krok.werdykt] = licznik.get(krok.werdykt, 0) + 1
+        if self.pominiete_znane is not None:
+            licznik["pominiete_znane"] = self.pominiete_znane
         return licznik
 
     def to_dict(self) -> dict[str, Any]:
@@ -274,15 +289,17 @@ def _zrzut(page: Page, clip: dict[str, float]) -> Image.Image:
 
 def przejdz_tabem(page: Page, url: str | None = None, max_krokow: int = 60,
                   folder_zrzutow: str | Path | None = None, pauza_ms: int = 150,
-                  tylko_problemy: bool = False) -> WynikFokusu:
+                  tylko_problemy: bool = False, znane: StanWitryny | None = None) -> WynikFokusu:
     """Naciska Tab do `max_krokow` razy i ocenia widoczność fokusu na każdym elemencie.
 
     `folder_zrzutow` – jeśli podany, zapisuje tam obrazy porównania `NN_porownanie.png`.
     `tylko_problemy=True` – obrazy tylko dla elementów z werdyktem innym niż „ok” (przebieg skanu:
     kilka plików na podstronę zamiast kilkudziesięciu).
+    `znane` – kolejna podstrona tej samej witryny: elementy zbadane wcześniej są pomijane (bez zrzutów i bez
+    liczenia do `max_krokow`), a nowe dopisywane do stanu. Kolejność Tab zostaje naturalna.
     """
     url = url or page.url
-    wynik = WynikFokusu(url=url)
+    wynik = WynikFokusu(url=url, pominiete_znane=None if znane is None else 0)
     folder = Path(folder_zrzutow) if folder_zrzutow else None
     if folder:
         folder.mkdir(parents=True, exist_ok=True)
@@ -294,39 +311,54 @@ def przejdz_tabem(page: Page, url: str | None = None, max_krokow: int = 60,
     poprzedni: str | None = None
     powtorzenia = 0
     na_body = 0     # ile kolejnych Tabów skończyło się fokusem na <body> (poza elementami strony)
-    for nr in range(1, max_krokow + 1):
+    poprzedni_znany = False
+    for _ in range(max_krokow if znane is None else MAX_TABOW):
+        if znane is not None and len(wynik.kroki) >= max_krokow:
+            wynik.zakonczenie = f"osiągnięto limit {max_krokow} nowych elementów"
+            break
         page.keyboard.press("Tab")
-        page.wait_for_timeout(pauza_ms)
-        info = page.evaluate(_JS_AKTYWNY)
+        znany = False
+        if znane is not None:
+            page.wait_for_timeout(PAUZA_ZNANE_MS)
+            info = page.evaluate(_JS_AKTYWNY)
+            znany = info is not None and znane.zna(klucz_elementu(info), rodzaj_elementu(info))
+        if not znany:
+            page.wait_for_timeout(pauza_ms)
+            info = page.evaluate(_JS_AKTYWNY)
         if info is None:
             # Jedno „wyjście” na <body> to albo koniec strony (fokus idzie do paska przeglądarki),
             # albo zgubiony fokus (np. ukryte podmenu). Rozstrzyga następny Tab.
             na_body += 1
-            if na_body >= 2 or not wynik.kroki:
+            if na_body >= 2 or pierwszy is None:
                 wynik.zakonczenie = "fokus opuścił stronę (koniec kolejności Tab)"
                 break
             continue
         if info["selektor"] == pierwszy:
             wynik.zakonczenie = "fokus wrócił do pierwszego elementu (pełny cykl)"
             break
-        if na_body and wynik.kroki:
+        # Za znanym elementem (menu) zgubiony fokus i pułapkę zgłosiła już strona, na której był badany.
+        if na_body and not poprzedni_znany:
             _dodaj_zgubiony(wynik, url)
         na_body = 0
         if info["selektor"] == poprzedni:
             powtorzenia += 1
             if powtorzenia >= LIMIT_PULAPKI - 1:
                 wynik.zakonczenie = "fokus utknął na jednym elemencie (możliwa pułapka klawiaturowa)"
-                ostatni = wynik.kroki[-1]
-                wynik.problemy.append(_problem(
-                    url, ostatni, "fokus-pulapka", "2.1.2", "krytyczna", 0.7,
-                    "Możliwa pułapka klawiaturowa",
-                    f"{LIMIT_PULAPKI} kolejne naciśnięcia Tab zostawiają fokus na tym samym elemencie.",
-                ))
+                if not poprzedni_znany:
+                    wynik.problemy.append(_problem(
+                        url, wynik.kroki[-1], "fokus-pulapka", "2.1.2", "krytyczna", 0.7,
+                        "Możliwa pułapka klawiaturowa",
+                        f"{LIMIT_PULAPKI} kolejne naciśnięcia Tab zostawiają fokus na tym samym elemencie.",
+                    ))
                 break
             continue
         powtorzenia = 0
         poprzedni = info["selektor"]
         pierwszy = pierwszy or info["selektor"]
+        poprzedni_znany = znany
+        if znany:
+            wynik.pominiete_znane += 1
+            continue
 
         if info["widoczny"]:
             page.evaluate(_JS_PRZEWIN)
@@ -344,6 +376,8 @@ def przejdz_tabem(page: Page, url: str | None = None, max_krokow: int = 60,
             widoczny=bool(info["widoczny"]),
             focus_visible=info["focus_visible"],
             styl=info["styl"],
+            klucz=klucz_elementu(info),
+            rodzaj=rodzaj_elementu(info),
         )
 
         clip = _wycinek(page, info) if krok.widoczny else None
@@ -363,9 +397,14 @@ def przejdz_tabem(page: Page, url: str | None = None, max_krokow: int = 60,
         krok.werdykt = _werdykt(krok.widoczny, krok.pomiar)
         wynik.kroki.append(krok)
         wynik.problemy.extend(_problemy_kroku(url, krok))
+        if znane is not None:
+            znane.dodaj_element(krok.klucz, krok.rodzaj, krok.werdykt)
     else:
-        wynik.zakonczenie = f"osiągnięto limit {max_krokow} kroków"
-        wynik.ostrzezenia.append(f"Sprawdzono tylko pierwsze {max_krokow} elementów – zwiększ --max-krokow")
+        if znane is not None:
+            wynik.zakonczenie = f"osiągnięto limit {MAX_TABOW} naciśnięć Tab"
+        else:
+            wynik.zakonczenie = f"osiągnięto limit {max_krokow} kroków"
+            wynik.ostrzezenia.append(f"Sprawdzono tylko pierwsze {max_krokow} elementów – zwiększ --max-krokow")
 
     return wynik
 

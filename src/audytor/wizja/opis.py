@@ -59,6 +59,19 @@ POLECENIE = (
     'Zwróć JSON z kluczami "opis" i "teksty".'
 )
 
+# Pytanie wprost „czy ten alt pasuje do obrazu” (sprint 3). Na zestawie 26 altów bez fałszywych alarmów;
+# ostrzejsza wersja („znajdź sprzeczność”) wykrywała więcej, ale odrzucała też poprawne alty (docs, sekcja 7).
+SYSTEM_ZGODNOSCI = (
+    "Sprawdzasz, czy tekst alternatywny (alt) pasuje do obrazu ze strony internetowej. "
+    "Odpowiadasz wyłącznie obiektem JSON."
+)
+POLECENIE_ZGODNOSCI = (
+    'Alt: "{alt}"\n'
+    "Czy ten alt opisuje to, co widać na obrazie? Alt nie musi wymieniać wszystkiego. "
+    "Nazw miejsc i instytucji nie oceniaj.\n"
+    'Zwróć JSON: "na_obrazie" (jedno zdanie: co widać), "pasuje" (true albo false), "powod" (jedno zdanie).'
+)
+
 
 @dataclass
 class OpisObrazu:
@@ -76,6 +89,19 @@ class OpisObrazu:
         else:
             czesci.append("Na obrazie nie ma tekstu.")
         return " ".join(czesci)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class Zgodnosc:
+    """Odpowiedź modelu wizyjnego na pytanie, czy alt pasuje do obrazu."""
+
+    pasuje: bool
+    na_obrazie: str = ""
+    powod: str = ""
+    model: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -113,6 +139,7 @@ class KlientOpenAIWizja:
     def __init__(self, ustawienia: UstawieniaWizji | None = None) -> None:
         self.ustawienia = ustawienia or UstawieniaWizji.ze_srodowiska()
         self.nazwa_modelu = self.ustawienia.model
+        self.ostatnie_uzycie: dict[str, int] = {}    # tokeny ostatniego zapytania (pole `usage` z API)
 
     def odpowiedz(self, obraz_jpeg: bytes, system: str, polecenie: str) -> str:
         obraz_url = "data:image/jpeg;base64," + base64.b64encode(obraz_jpeg).decode()
@@ -132,8 +159,10 @@ class KlientOpenAIWizja:
             naglowki["Authorization"] = f"Bearer {self.ustawienia.klucz}"
         zadanie = urllib.request.Request(self.ustawienia.url.rstrip("/") + "/chat/completions",
                                          data=json.dumps(tresc).encode(), headers=naglowki)
+        self.ostatnie_uzycie = {}
         with urllib.request.urlopen(zadanie, timeout=self.ustawienia.timeout_s) as odp:
             dane = json.load(odp)
+        self.ostatnie_uzycie = dane.get("usage") or {}
         return dane["choices"][0]["message"]["content"] or ""
 
 
@@ -156,13 +185,23 @@ def przygotuj_obraz(obraz: Image.Image | bytes) -> bytes | None:
     return bufor.getvalue()
 
 
-def parsuj_opis(tekst: str) -> tuple[str, list[str]]:
-    """Wyciąga (opis, teksty) z odpowiedzi modelu; toleruje blok ```json i komentarz wokół JSON-a."""
+def _json(tekst: str) -> dict[str, Any]:
+    """Obiekt JSON z odpowiedzi modelu; toleruje blok ```json i komentarz wokół."""
     m = re.search(r"\{.*\}", tekst, re.S)
     dane = json.loads(m.group(0) if m else tekst)
     if not isinstance(dane, dict):
         raise ValueError("Odpowiedź modelu nie jest obiektem JSON")
-    opis = re.sub(r"\s+", " ", str(dane.get("opis") or "")).strip()[:MAX_DLUGOSC_OPISU]
+    return dane
+
+
+def _zdanie(wartosc: Any) -> str:
+    return re.sub(r"\s+", " ", str(wartosc or "")).strip()[:MAX_DLUGOSC_OPISU]
+
+
+def parsuj_opis(tekst: str) -> tuple[str, list[str]]:
+    """Wyciąga (opis, teksty) z odpowiedzi modelu."""
+    dane = _json(tekst)
+    opis = _zdanie(dane.get("opis"))
     surowe = dane.get("teksty") or []
     if isinstance(surowe, str):
         surowe = [surowe]
@@ -174,22 +213,36 @@ def parsuj_opis(tekst: str) -> tuple[str, list[str]]:
     return opis, teksty[:MAX_TEKSTOW]
 
 
-def opisz_obraz(obraz: Image.Image | bytes, klient: KlientWizji) -> OpisObrazu | None:
-    """Opis obrazu modelem wizyjnym. None, gdy obraz jest za mały albo model zawiódł (ocena altu idzie dalej
-    bez opisu – tak jak w sprincie 1)."""
-    jpeg = przygotuj_obraz(obraz)
-    if jpeg is None:
-        return None
+def opisz_jpeg(jpeg: bytes, klient: KlientWizji) -> OpisObrazu | None:
+    """Opis przygotowanego obrazu (`przygotuj_obraz`). Błąd modelu (sieć, zły JSON) = wyjątek.
+    None = model odpowiedział, ale bez treści."""
     start = time.monotonic()
-    try:
-        opis, teksty = parsuj_opis(klient.odpowiedz(jpeg, SYSTEM, POLECENIE))
-    except Exception as exc:   # noqa: BLE001 – sieć, timeout, zły JSON: bez opisu, ale bez przerywania skanu
-        log.warning("Opis obrazu nie powiódł się (%s): %s", klient.nazwa_modelu, exc)
-        return None
+    opis, teksty = parsuj_opis(klient.odpowiedz(jpeg, SYSTEM, POLECENIE))
     if not opis and not teksty:
         return None
     return OpisObrazu(opis=opis, teksty=teksty, model=klient.nazwa_modelu,
                       czas_s=round(time.monotonic() - start, 2))
+
+
+def sprawdz_zgodnosc(jpeg: bytes, alt: str, klient: KlientWizji) -> Zgodnosc:
+    """Czy alt pasuje do obrazu. Błąd modelu albo odpowiedź bez true/false = wyjątek."""
+    dane = _json(klient.odpowiedz(jpeg, SYSTEM_ZGODNOSCI, POLECENIE_ZGODNOSCI.replace("{alt}", alt)))
+    if not isinstance(dane.get("pasuje"), bool):
+        raise ValueError(f"Model nie odpowiedział, czy alt pasuje: {dane.get('pasuje')!r}")
+    return Zgodnosc(dane["pasuje"], _zdanie(dane.get("na_obrazie")), _zdanie(dane.get("powod")), klient.nazwa_modelu)
+
+
+def opisz_obraz(obraz: Image.Image | bytes, klient: KlientWizji) -> OpisObrazu | None:
+    """Opis jednego obrazu. None, gdy obraz jest za mały albo model zawiódł (ocena altu idzie dalej
+    bez opisu – tak jak w sprincie 1). Wiele obrazów w skanie: `Opisywacz` (opisywacz.py)."""
+    jpeg = przygotuj_obraz(obraz)
+    if jpeg is None:
+        return None
+    try:
+        return opisz_jpeg(jpeg, klient)
+    except Exception as exc:   # noqa: BLE001 – sieć, timeout, zły JSON: bez opisu, ale bez przerywania skanu
+        log.warning("Opis obrazu nie powiódł się (%s): %s", klient.nazwa_modelu, exc)
+        return None
 
 
 def _plik_obrazu(page: Any, element: Any) -> bytes | None:

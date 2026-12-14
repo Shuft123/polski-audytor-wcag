@@ -1,4 +1,4 @@
-# AI: analiza wizyjna i fokus – sprinty 1–2
+# AI: analiza wizyjna i fokus – sprinty 1–3
 
 Notatka ze sprintu 1. Osoba 4: Miłosz Michalski. Funkcjonalności: F8 (test fokusu), przygotowanie pod F13 (kontrast na obrazach) i pod `obraz_opis` w F9.
 
@@ -250,8 +250,90 @@ Wnioski:
 Model komercyjny i Qwen 7B na T4: notatnik [`notebooks/F8_modele_wizyjne_colab.ipynb`](../notebooks/F8_modele_wizyjne_colab.ipynb)
 (klucz API w Sekretach Colaba, nie w notatniku). Wyniku modelu komercyjnego jeszcze nie ma – wymaga klucza API.
 
+## 7. Sprint 3: czy alt pasuje do obrazu (F9)
+
+Włączane parametrem skanu `alt_wizja` (domyślnie wyłączone), najwyżej `alt_max_wizja` nowych obrazów na podstronę
+(domyślnie 10). Kod: `worker/kroki/opisy.py` (woła go krok `alt`) i `audytor/wizja/opisywacz.py`.
+
+1. **Pytanie wprost** – model wizyjny dostaje obraz i alt: czy alt opisuje to, co widać? „Nie” daje od razu problem
+   „alt nie pasuje do obrazu” z uzasadnieniem, co jest na obrazie; pewność 0,8, status „do weryfikacji”.
+   Działa też bez modelu tekstowego (`alt_model: false`). **Ikony w linkach** (krótszy bok poniżej 100 px) pomijamy:
+   ich alt mówi, co robi link, więc model odrzucał poprawne alty („f” to nie „Facebook”, 2 z 7).
+2. **Pozostałe alty** ocenia model tekstowy (Bielik) razem z opisem obrazu (sekcja 5). Obrazy **w linkach** idą do
+   Bielika bez opisu: z opisem ocenia wygląd zamiast celu linku (na wasilkow.pl zastrzeżenia do 6 z 16 poprawnych
+   altów, bez opisu do 1 z 16).
+
+Odpowiedzi modelu wizyjnego, opisy i pomiar kosztu są w `opisy-obrazow.json` w folderze podstrony.
+
+| Zabezpieczenie | Po co |
+|---|---|
+| Cache (wspólny z ocenami tekstu, `AUDYTOR_AI_CACHE`) | klucz = zawartość pliku obrazu + model + prompt; powtórny skan nie pyta żadnego modelu |
+| Limit liczy tylko nowe obrazy | obrazy z cache są darmowe, więc kolejny skan dochodzi do dalszych obrazów |
+| Po 2 błędach z rzędu model jest wyłączany do końca skanu | wyłączony serwer to 2 × limit czasu, a nie × liczba obrazów |
+| Najpierw wszystkie pytania do Gemmy, potem Bielik | na karcie 8 GB oba modele się nie mieszczą – jedno przełączenie na podstronę |
+
+### Ewaluacja (14.12.2026, wspólny serwer)
+Zestaw `tests/data/alt/alt_obrazy.jsonl`: 13 obrazów z migawek, każdy z altem pasującym i niepasującym, w tym 8 „prawie
+pasujących” (np. wnętrze cerkwi opisane jako widok z ulicy). Uruchomienie: `python scripts/test_alt_obraz.py`,
+wyniki: [`docs/wyniki/alt_obraz_sprint3.csv`](wyniki/alt_obraz_sprint3.csv).
+
+| Sposób | Niepasujące zakwestionowane | w tym z właściwym powodem | Fałszywe alarmy |
+|---|---|---|---|
+| Bielik bez opisu obrazu | 6/13 | 0 | 3/13 |
+| Bielik z opisem Gemmy | 13/13 | 2 | 2/13 |
+| Gemma pytana wprost | 6/13 | 6 | 0/13 |
+| **Skan (wprost, potem Bielik z opisem)** | **13/13** | **7** | **2/13** |
+
+- **Wyniki się wahają.** Gemma pytana wprost wykryła w kolejnych przebiegach 8, 8, 9 i 6 z 13 – zawsze bez fałszywego
+  alarmu. Qwen2.5-VL 7B: 11/13, też bez fałszywych alarmów, ale lokalnie ok. 2 razy wolniej.
+- **Odrzucona wersja pytania** („znajdź sprzeczność”): 12–13/13, ale 3–6 fałszywych alarmów na 13.
+- **Gemma nie zastąpi Bielika** w roli modelu tekstowego: z opisem obrazu zakwestionowała 10 z 13 poprawnych altów.
+- Zestaw nie ma obrazów w linkach. Na stronie startowej wasilkow.pl, gdzie jest ich większość, pytanie wprost dało
+  1 fałszywy alarm („Przejdź na stronę Regulaminu Monitoringu miejskiego” na grafice z kamerą), a Bielik 2.
+- Zestaw jest mały, a fałszywe alty wymyśliliśmy sami. To sprawdzenie metody, nie skuteczność na prawdziwych stronach.
+
+### Czas i koszt na podstronę
+Prawdziwy skan 5 podstron wasilkow.pl przez worker, oba modele na wspólnym serwerze (Gemma 3 4B i Bielik 11B na karcie
+8 GB, przez Tailscale): `python scripts/pomiar_skanu.py <adresy>`. Czas kroku `alt` obejmuje ponowne wczytanie strony
+(ok. 5 s) i przełączenie modeli.
+
+| Podstrona | `alt`: pierwszy skan | `alt`: powtórny skan | Gemma: zapytania, czas, tokeny | `fokus` |
+|---|---|---|---|---|
+| startowa (10 nowych obrazów) | 149 s | 27 s (7 kolejnych obrazów) | 11, 17 s, 6051 | 19 s, 40 elementów |
+| deklaracja dostępności | 33 s | 5 s | 6, 9 s, 2956 | 12 s, 15 nowych, 16 pominiętych |
+| formularz logowania | 5 s | 5 s | 0 (z cache) | 7 s, 4 nowe, 11 pominiętych |
+| wyszukiwarka | 6 s | 5 s | 0 (z cache) | 13 s, 17 nowych, 14 pominiętych |
+| cerkiew (szablon jak deklaracja) | 31 s | 5 s | 3, 6 s, 1444 | pominięta |
+| **cały skan** | **311 s** | **137 s** | | |
+
+- **Najdroższy jest Bielik**, a nie model wizyjny: Gemma odpowiada w 1–2 s, a na stronie startowej zajęła 17 ze 149 s.
+- **Skan 5 podstron mieści się w budżecie 480 s, ale 20 podstron z nowymi obrazami już nie** – tryb „witryna” z modelami
+  wymaga paczek (kolejka F4). Podstrony bez nowych obrazów kosztują ok. 5 s.
+- **Koszt** na własnym serwerze to tylko prąd. Do przeliczenia na model komercyjny: ok. 550 tokenów na zapytanie o obraz.
+- Na wasilkow.pl model nie znalazł altu, który naprawdę nie pasuje do obrazu. Prawdziwe błędy to głównie nazwy plików
+  jako alt („002.jpg”), które wykrywają reguły.
+- Fokus na podstronach znalazł problemy, których strona startowa nie pokazuje, np. niewidoczny fokus przycisku
+  logowania i słabo widoczny fokus pól wyszukiwarki.
+
+## 8. Sprint 3: test fokusu w trybie „witryna” (F8)
+
+Przy `"tryb": "witryna"` test obejmuje stronę startową i do 3 podstron **o innym szablonie** (`fokus_max_podstron`,
+domyślnie 4 razem ze startową; 1 = tylko startowa). Lista podstron bez trybu „witryna” działa jak w sprincie 2.
+Kod: `audytor/fokus/witryna.py`, krok `worker/kroki/fokus.py`.
+
+- **Wybór podstron.** Szablon = zbiór rodzajów elementów HTML (tag, typ pola, klasy) bez treści. Dwie strony o podobieństwie
+  (indeks Jaccarda) co najmniej 0,8 mają ten sam szablon. Na migawkach wasilkow.pl dwa artykuły mają 0,90, a różne
+  szablony najwyżej 0,62.
+- **Pomijanie znanych elementów.** Podstrona wasilkow.pl ma ok. 120 elementów, z czego 5–30 nowych. Bez pomijania 40 kroków
+  skończyłoby się w menu. Tab idzie po kolei, ale elementy zbadane na innych stronach przechodzi bez zrzutów
+  i bez zużywania limitu. Tak samo pomijane są kolejne elementy o tym samym wyglądzie, gdy 3 takie dały już ten sam
+  werdykt – na podstronach raport pokazuje więc przykłady, a nie wszystkie wystąpienia.
+- **Stan skanu** w `skan-<id>/fokus-witryna.json`, a nie w pamięci: kolejna paczka może trafić do innego procesu workera.
+  Ponowiona podstrona nie liczy samej siebie jako zbadanej.
+- W `podsumowanie` podstrony jest `pominiete_znane`.
+
 ## Do uzgodnienia
 - **Z osobą 2 (model danych, F7) – ustalone w sprincie 2:** test fokusu to `zrodlo: "heurystyka"` (porównanie pikseli, bez modelu AI) – patrz [kontrakt danych, sekcja 2.4](kontrakt-danych.md). Pełny wynik testu (kroki, podsumowanie, mapa fokusu) trafia do tabeli `wynik_fokusu` (migracja 0002, [model-danych.md](model-danych.md)), a problemy – do tabeli `problem`.
-- **Z osobą 3 (AI tekst, F9) – ustalone w sprincie 2:** format `obraz_opis` – sekcja 5 (`OpisObrazu.do_promptu()`). Podpięcie opisu w kroku `alt` – sprint 3.
+- **Z osobą 3 (AI tekst, F9) – ustalone w sprincie 2:** format `obraz_opis` – sekcja 5 (`OpisObrazu.do_promptu()`). Podpięte w kroku `alt` w sprincie 3 – sekcja 7.
 - **Z osobą 6 (backend) – zrobione w sprincie 2:** test fokusu jest krokiem workera z limitem kroków (sekcja 4).
 - **Z osobą 6 (API):** mapa fokusu jest w JPEG (`mapa-fokusu.jpg`, mniejsza niż PNG przy stronach do 15 000 px) – w opisie endpointu `/mapa-fokusu` warto dopisać `image/jpeg`.

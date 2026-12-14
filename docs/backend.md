@@ -101,7 +101,7 @@ równoległe PR-y osób 3, 4 i 5 nie kolidują ze sobą ani z `zadania.py`.
 |---|---|---|---|---|
 | `kroki/alt.py` | 3 | podstrona | `ctx.dodaj_problemy([...])` | tabela `problem` + `wynik.json` podstrony |
 | `kroki/linki.py` | 3 | podstrona | `ctx.dodaj_problemy([...])` | tabela `problem` + `wynik.json` podstrony |
-| `kroki/fokus.py` | 4 | podstrona (domyślnie tylko startowa) | `ctx.fokus = WynikFokusu.to_dict()` | `wynik_fokusu` (+ jego problemy) |
+| `kroki/fokus.py` | 4 | podstrona (startowa; w trybie „witryna” także podstrony o innym szablonie) | `ctx.fokus = WynikFokusu.to_dict()` | `wynik_fokusu` (+ jego problemy) |
 | `kroki/deklaracja.py` | 5 | skan | `ctx.deklaracja = DeclarationResult.to_dict()` | `wynik_deklaracji` |
 
 Kontekst podstrony (`KontekstPodstrony`): `ctx.url`, `ctx.wynik` (wynik axe), `ctx.folder` (migawka:
@@ -114,7 +114,9 @@ Zasady, których pilnuje worker:
 - wyjątek w kroku nie przerywa skanu – trafia do `ostrzezenia` podstrony, wyniki axe zostają;
 - krok nie rusza dla podstron z błędem ani po przekroczeniu budżetu czasu (wtedy ostrzeżenie);
 - krok można wyłączyć dla jednego skanu: `"parametry": {"pomin_kroki": ["fokus"]}`;
-- parametry kroków: `"fokus_max_krokow"` – limit naciśnięć Tab w teście fokusu (domyślnie 40, docs/ai-wizja-fokus.md, sekcja 4);
+- parametry kroków: `"fokus_max_krokow"` – limit naciśnięć Tab w teście fokusu (domyślnie 40, docs/ai-wizja-fokus.md, sekcja 4),
+  `"fokus_max_podstron"` – ile stron przechodzi test fokusu (domyślnie 1, w trybie „witryna” 4), `"alt_wizja"`,
+  `"alt_max_wizja"` – model wizyjny przy ocenie altów (sekcja 7);
 - testy kroku w CI: bez internetu i bez modelu AI (wzór: `tests/backend/test_worker_kroki.py`).
 
 ## CI (`.github/workflows/ci.yml`)

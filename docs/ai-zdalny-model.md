@@ -75,6 +75,16 @@ w „Zapora Windows Defender → Zezwalaj aplikacji…”, czy Ollama nie jest o
    python scripts/test_modelu_wizyjnego.py --model gemma3:4b --base-url http://100.101.102.103:11434/v1
    ```
 
+### Worker w Dockerze
+
+Adres `localhost` w kontenerze oznacza sam kontener, dlatego `docker compose` ma osobną zmienną. W pliku `.env`:
+```
+DOCKER_AI_URL=http://100.101.102.103:11434/v1
+AUDYTOR_AI_W_SKANIE=1
+AUDYTOR_AI_WIZJA_W_SKANIE=1
+```
+Bez `DOCKER_AI_URL` worker szuka Ollamy na komputerze, na którym działa Docker (`host.docker.internal`).
+
 ## 4. Przed demo
 
 - Dzień wcześniej: `python -m audytor.ai sprawdz` z laptopa przez Tailscale (na tej samej sieci co na uczelni,

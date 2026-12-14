@@ -43,15 +43,17 @@ Pomiar na zestawie: `python -m audytor.ai ewaluacja tests/data/alt/alt_testy.jso
 Logo, stopka i menu powtarzają się na każdej podstronie – model ocenia je raz na skan (i raz na kolejne skany,
 jeśli ustawiono `AUDYTOR_AI_CACHE`). Zmiana promptu albo modelu = nowy klucz. Błędy modelu nie są zapisywane.
 
-**Opis obrazu (osoba 4).** Przy `alt_wizja` krok otwiera stronę raz na podstronę (`ctx.otworz`, ten sam limit tempa)
-i dla obrazów, których reguły nie rozstrzygnęły, pobiera opis (`audytor.wizja.opisz_obraz`) → `obraz_opis` w prompcie.
-Opis dostają: niepusty alt (czy pasuje do obrazu?) i pusty alt **poza linkiem** (dekoracja czy treść? – uzgodnione
+**Model wizyjny (osoba 4).** Przy `alt_wizja` krok otwiera stronę raz na podstronę (`ctx.otworz`, ten sam limit tempa)
+i dla obrazów, których reguły nie rozstrzygnęły, pyta model wizyjny, czy alt pasuje do obrazu. „Nie” od razu tworzy
+problem, pozostałe obrazy dostają opis → `obraz_opis` w prompcie ([ai-wizja-fokus.md, sekcja 7](ai-wizja-fokus.md)).
+Sprawdzane są: niepusty alt (czy pasuje do obrazu?) i pusty alt **poza linkiem** (dekoracja czy treść? – uzgodnione
 w recenzji PR #31). Pusty alt w linku rozstrzygają reguły po tekście linku. Uwaga: `zrzut_elementu` pobiera plik
 obrazu przez `page.request.get` – poza limitem tempa; dlatego limit `alt_max_wizja`.
-Do zrobienia: ewaluacja kategorii `niezgodny_z_obrazem` z prawdziwymi opisami (prompt v3 był strojony bez nich).
+Ewaluacja z prawdziwymi opisami (sprint 3): Bielik kwestionuje 13/13 niepasujących altów, ale kategorię
+`niezgodny_z_obrazem` wybiera w 2–3, zwykle daje `zbyt_ogolny` – do poprawy w prompcie v4.
 
-**Karta 8 GB:** Bielik (6,7 GB) i Gemma (3,3 GB) się wymieniają – przy `alt_wizja` każdy obraz to przełączenie
-modeli (kilkanaście s). Dlatego `alt_wizja` jest domyślnie wyłączone; na demo – osobny skan z opisem obrazów.
+**Karta 8 GB:** Bielik (6,7 GB) i Gemma (3,3 GB) się wymieniają , więc najpierw
+padają wszystkie pytania do Gemmy, a potem do Bielika: jedno przełączenie na podstronę zamiast jednego na obraz.
 
 
 ## Moduł w repo (sprint 2)
