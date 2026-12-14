@@ -9,7 +9,7 @@ Osoby 6 i 1. Ten dokument to **propozycja do uzgodnienia z osobą 1 (crawler)** 
 | Crawler wielu podstron: BFS, limity, robots.txt, deduplikacja, `crawl.json` | `audytor.crawler.crawl.SiteCrawler` | osoba 1 |
 | Lista podstron dla skanu (start + podane, limit 50) | `audytor.skan.lista_podstron` | osoba 2 |
 | Skan listy podstron w jednym zadaniu Celery, limit tempa, budżet 480 s | `audytor.worker.zadania.wykonaj_skan` | osoby 2, 6 |
-| Kroki modułów na podstronie i na skanie (alt, fokus, deklaracja) | `audytor.worker.kroki` | osoba 6 |
+| Kroki modułów na podstronie i na skanie (alt, linki, fokus, deklaracja) | `audytor.worker.kroki` | osoba 6 |
 | API: `podstrony`, `max_podstron`, postęp (`planowane_podstrony`, `liczba_podstron`) | `POST /skany`, `GET /skany/{id}` | osoba 6 |
 
 Ograniczenia obecnego modelu „jeden skan = jedno zadanie”:

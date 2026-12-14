@@ -1,6 +1,58 @@
 # Moduł AI – ocena tekstu alternatywnego (F9, kryterium 1.1.1)
 
-Osoba 3: Tomasz Chodorowski. Sprint 1: prototyp w notebooku. Sprint 2: moduł `src/audytor/ai/` (niżej).
+Osoba 3: Tomasz Chodorowski. Sprint 1: prototyp w notebooku. Sprint 2: moduł `src/audytor/ai/`.
+Sprint 3: ocena w każdym skanie (krok workera), pewność ze zgodności odpowiedzi i cache (F15), opis obrazu
+od osoby 4. Cel linku (F10): [ai-cel-linku.md](ai-cel-linku.md).
+
+## Sprint 3: ocena altów w skanie (krok `alt`), F15
+
+**Krok workera** `src/audytor/worker/kroki/alt.py` – po axe-core na każdej podstronie, na DOM z migawki
+(bez ponownego wczytania strony):
+1. obrazy z `dom.html`; pomijane: ukryte, bez atrybutu alt (zgłasza axe-core `image-alt`), powtórzenia;
+2. reguły – zawsze, także bez modelu (wyniki `"heurystyka"`);
+3. reszta do modelu, jeśli jest włączony – najwyżej `alt_max_obrazow` na podstronę i tylko, gdy do końca
+   budżetu skanu zostało > 90 s (czas na fokus i kolejne podstrony); nieocenione obrazy → ostrzeżenie podstrony;
+4. błąd modelu nie tworzy problemu; po 2 błędach z rzędu (Ollama wyłączona, Tailscale nie działa) model jest
+   wyłączany do końca skanu – reszta podstron na samych regułach, zamiast czekać na timeout przy każdym obrazie.
+
+**Włączanie** – parametry skanu mają pierwszeństwo przed zmiennymi środowiskowymi:
+
+| Parametr skanu (`parametry`) | Zmienna | Domyślnie | Znaczenie |
+|---|---|---|---|
+| `alt_model` | `AUDYTOR_AI_W_SKANIE` | `false` | ocena modelem (wyłączona = same reguły, jak w CI i domyślnym docker-compose) |
+| `alt_max_obrazow` | – | 20 | ile obrazów na podstronę może trafić do modelu (maks. 200) |
+| `alt_potwierdzenia` | – | 2 | dodatkowe zapytania, gdy model zgłasza problem (0–4) |
+| `alt_wizja` | `AUDYTOR_AI_WIZJA_W_SKANIE` | `false` | opis obrazu modelem wizyjnym osoby 4 (tylko z `alt_model`) |
+| `alt_max_wizja` | – | 10 | ile obrazów na podstronę dostaje opis (maks. 50) |
+| – | `AUDYTOR_AI_CACHE` | (pamięć) | plik SQLite cache ocen, np. `wyniki/ai-cache.sqlite` |
+
+Przykład – skan z modelem na serwerze przez Tailscale (worker z `AUDYTOR_AI_URL=http://100.98.93.75:11434/v1`):
+```
+curl -X POST http://localhost:8000/skany -H "Content-Type: application/json" -d "{\"url\": \"https://www.wasilkow.pl/\", \"parametry\": {\"alt_model\": true}}"
+```
+
+**Pewność (F15).** Liczba wpisywana przez model była zawsze 1.0, więc w skanie jej nie używamy. Zamiast niej:
+pierwsze zapytanie z niską temperaturą; **gdy model zgłasza problem**, pytamy jeszcze `alt_potwierdzenia` razy
+z temperaturą 0,7. Kategoria = większość odpowiedzi, `poziom_pewnosci` = odsetek zgodnych (nieudane zapytania
+liczą się jako niezgodne). Poniżej 0,6 błąd zamienia się w „do weryfikacji”, a gdy większość mówi „ok”,
+problem znika – potwierdzenia **odcinają część fałszywych alarmów**. Obrazy ocenione jako poprawne kosztują
+jedno zapytanie (i tak nie tworzą problemu), więc koszt rośnie tylko dla zgłoszonych obrazów.
+Pomiar na zestawie: `python -m audytor.ai ewaluacja tests/data/alt/alt_testy.jsonl --potwierdzenia 2`.
+
+**Cache (F15)** `audytor.ai.cache`: klucz = rodzaj oceny + wersja promptu + model + pełny prompt + liczba potwierdzeń.
+Logo, stopka i menu powtarzają się na każdej podstronie – model ocenia je raz na skan (i raz na kolejne skany,
+jeśli ustawiono `AUDYTOR_AI_CACHE`). Zmiana promptu albo modelu = nowy klucz. Błędy modelu nie są zapisywane.
+
+**Opis obrazu (osoba 4).** Przy `alt_wizja` krok otwiera stronę raz na podstronę (`ctx.otworz`, ten sam limit tempa)
+i dla obrazów, których reguły nie rozstrzygnęły, pobiera opis (`audytor.wizja.opisz_obraz`) → `obraz_opis` w prompcie.
+Opis dostają: niepusty alt (czy pasuje do obrazu?) i pusty alt **poza linkiem** (dekoracja czy treść? – uzgodnione
+w recenzji PR #31). Pusty alt w linku rozstrzygają reguły po tekście linku. Uwaga: `zrzut_elementu` pobiera plik
+obrazu przez `page.request.get` – poza limitem tempa; dlatego limit `alt_max_wizja`.
+Do zrobienia: ewaluacja kategorii `niezgodny_z_obrazem` z prawdziwymi opisami (prompt v3 był strojony bez nich).
+
+**Karta 8 GB:** Bielik (6,7 GB) i Gemma (3,3 GB) się wymieniają – przy `alt_wizja` każdy obraz to przełączenie
+modeli (kilkanaście s). Dlatego `alt_wizja` jest domyślnie wyłączone; na demo – osobny skan z opisem obrazów.
+
 
 ## Moduł w repo (sprint 2)
 ```

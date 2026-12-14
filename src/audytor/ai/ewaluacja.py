@@ -33,14 +33,16 @@ def wczytaj_zestaw(sciezka: str | Path) -> list[dict[str, Any]]:
     return wiersze
 
 
-def ewaluuj(przyklady: list[dict[str, Any]], klient: KlientLLM | None, liczba_prob: int = 1) -> list[dict[str, Any]]:
+def ewaluuj(przyklady: list[dict[str, Any]], klient: KlientLLM | None, liczba_prob: int = 1,
+            potwierdzenia: int = 0) -> list[dict[str, Any]]:
     wyniki = []
     for p in przyklady:
         if not p.get("oczekiwany"):
             continue
         t = time.time()
         w = ocen_alt(p.get("alt"), p.get("kontekst", ""), p.get("src", ""), bool(p.get("w_linku")),
-                     p.get("obraz_opis"), tekst_linku=p.get("tekst_linku"), klient=klient, liczba_prob=liczba_prob)
+                     p.get("obraz_opis"), tekst_linku=p.get("tekst_linku"), klient=klient, liczba_prob=liczba_prob,
+                     potwierdzenia=potwierdzenia)
         wyniki.append({**p, **w.to_dict(), "czas_s": round(time.time() - t, 2),
                        "trafiony": w.werdykt == p["oczekiwany"]})
     return wyniki
@@ -82,6 +84,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("zestaw", type=Path, help="plik JSONL (np. tests/data/alt/alt_testy.jsonl)")
     parser.add_argument("--bez-modelu", action="store_true", help="tylko reguły")
     parser.add_argument("--proby", type=int, default=1, help="liczba prób na przykład (pewność ze zgodności)")
+    parser.add_argument("--potwierdzenia", type=int, default=0,
+                        help="dodatkowe zapytania, gdy model zgłasza problem (F15; w skanie domyślnie 2)")
     parser.add_argument("--csv", type=Path, help="zapisz wyniki do CSV (separator ; i UTF-8 z BOM – dla Excela)")
     args = parser.parse_args(argv)
 
@@ -91,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
 
         klient = KlientOpenAI()
         print(f"Model: {klient.nazwa_modelu} @ {klient.ustawienia.url}")
-    wyniki = ewaluuj(wczytaj_zestaw(args.zestaw), klient, args.proby)
+    wyniki = ewaluuj(wczytaj_zestaw(args.zestaw), klient, args.proby, args.potwierdzenia)
     s = podsumuj(wyniki)
 
     print(f"Przykładów: {s['przykladow']}  (ocenionych {s['ocenionych']}, bez oceny {s['nieocenionych']})")

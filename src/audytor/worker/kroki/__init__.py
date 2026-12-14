@@ -7,6 +7,7 @@ i edytuje tylko go – dzięki temu równoległe PR-y nie kolidują:
 | Plik            | Osoba | Krok                         | Rodzaj   | Wynik zapisywany w bazie                  |
 |-----------------|-------|------------------------------|----------|-------------------------------------------|
 | `alt.py`        | 3     | ocena tekstu alternatywnego  | podstrona| problemy (`ctx.dodaj_problemy`)           |
+| `linki.py`      | 3     | ocena celu linków (F10)      | podstrona| problemy (`ctx.dodaj_problemy`)           |
 | `fokus.py`      | 4     | test widoczności fokusu      | podstrona| `ctx.fokus` → tabela `wynik_fokusu`       |
 | `deklaracja.py` | 5     | wykrycie i walidacja deklar. | skan     | `ctx.deklaracja` → tabela `wynik_deklaracji` |
 
@@ -43,7 +44,7 @@ Otwieracz = Callable[[str], AbstractContextManager["OpenedPage"]]
 
 MAX_OSTRZEZENIE = 500
 # Nazwy kroków do `parametry["pomin_kroki"]` – stała, żeby API nie importowało modułów kroków (np. modeli AI).
-NAZWY_KROKOW = ("alt", "fokus", "deklaracja")
+NAZWY_KROKOW = ("alt", "linki", "fokus", "deklaracja")
 
 
 @dataclass
@@ -136,10 +137,10 @@ class Kroki:
 
 
 def domyslne_kroki() -> Kroki:
-    """Kroki uruchamiane w każdym skanie. Kolejność ma znaczenie: alt przed fokusem (fokus jest wolny)."""
-    from . import alt, deklaracja, fokus
+    """Kroki uruchamiane w każdym skanie. Kolejność ma znaczenie: alt i linki przed fokusem (fokus jest wolny)."""
+    from . import alt, deklaracja, fokus, linki
 
-    return Kroki(podstrony=(alt.KROK, fokus.KROK), skanu=(deklaracja.KROK,))
+    return Kroki(podstrony=(alt.KROK, linki.KROK, fokus.KROK), skanu=(deklaracja.KROK,))
 
 
 def _opis(nazwa: str, exc: BaseException) -> str:

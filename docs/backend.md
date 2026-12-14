@@ -33,7 +33,7 @@ Pełny opis z przykładami: http://localhost:8000/docs (Swagger) albo `/openapi.
 | Metoda i ścieżka | Odpowiedź | Opis |
 |---|---|---|
 | `GET /health` | 200 / 503 | `{"status", "wersja", "baza", "kolejka"}`. 503, gdy baza lub Redis nie działa albo brak tabel (wtedy `baza` podpowiada `alembic upgrade head`). |
-| `POST /skany` | 202 | Body: `{"url": "https://...", "podstrony": [...], "max_podstron": 20, "pomin_kroki": [], "parametry": {}}` – wszystko poza `url` opcjonalne. Adresy normalizowane jak w crawlerze; nie-HTTP(S), `max_podstron` spoza 1–50 albo nieznany krok (`alt`, `fokus`, `deklaracja`) → 422. Podstrony z innej witryny i ponad limit są pomijane – lista w polu `uwagi`. Odpowiedź: skan ze statusem `oczekuje`, nagłówek `Location`. Gdy Redis nie działa → 503, a skan dostaje status `blad`. |
+| `POST /skany` | 202 | Body: `{"url": "https://...", "podstrony": [...], "max_podstron": 20, "pomin_kroki": [], "parametry": {}}` – wszystko poza `url` opcjonalne. Adresy normalizowane jak w crawlerze; nie-HTTP(S), `max_podstron` spoza 1–50 albo nieznany krok (`alt`, `linki`, `fokus`, `deklaracja`) → 422. Podstrony z innej witryny i ponad limit są pomijane – lista w polu `uwagi`. Odpowiedź: skan ze statusem `oczekuje`, nagłówek `Location`. Gdy Redis nie działa → 503, a skan dostaje status `blad`. |
 | `GET /skany?limit=20` | 200 | Ostatnie skany, od najnowszego. |
 | `GET /skany/{id}` | 200 / 404 | Status skanu, czasy (UTC), `opis_bledu`, postęp: `planowane_podstrony` / `liczba_podstron` (przetworzone) / `podstrony_z_bledem`, `liczba_problemow`, `uwagi`. |
 | `GET /skany/{id}/podstrony` | 200 / 404 | Skrót podstron (id, url, `blad`, liczba problemów, `test_fokusu`) ze ścieżkami do `zrzut` i `mapa_fokusu` – lista rośnie w trakcie skanu. |
@@ -100,6 +100,7 @@ równoległe PR-y osób 3, 4 i 5 nie kolidują ze sobą ani z `zadania.py`.
 | Plik | Osoba | Rodzaj | Co ustawić w kontekście | Gdzie trafia wynik |
 |---|---|---|---|---|
 | `kroki/alt.py` | 3 | podstrona | `ctx.dodaj_problemy([...])` | tabela `problem` + `wynik.json` podstrony |
+| `kroki/linki.py` | 3 | podstrona | `ctx.dodaj_problemy([...])` | tabela `problem` + `wynik.json` podstrony |
 | `kroki/fokus.py` | 4 | podstrona (domyślnie tylko startowa) | `ctx.fokus = WynikFokusu.to_dict()` | `wynik_fokusu` (+ jego problemy) |
 | `kroki/deklaracja.py` | 5 | skan | `ctx.deklaracja = DeclarationResult.to_dict()` | `wynik_deklaracji` |
 
