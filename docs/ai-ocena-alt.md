@@ -41,7 +41,10 @@ Pomiar na zestawie: `python -m audytor.ai ewaluacja tests/data/alt/alt_testy.jso
 
 **Cache (F15)** `audytor.ai.cache`: klucz = rodzaj oceny + wersja promptu + model + pełny prompt + liczba potwierdzeń.
 Logo, stopka i menu powtarzają się na każdej podstronie – model ocenia je raz na skan (i raz na kolejne skany,
-jeśli ustawiono `AUDYTOR_AI_CACHE`). Zmiana promptu albo modelu = nowy klucz. Błędy modelu nie są zapisywane.
+jeśli ustawiono `AUDYTOR_AI_CACHE`). Zmiana promptu albo modelu = nowy klucz. Do cache trafiają tylko pełne oceny – bez błędu modelu i bez
+nieudanych potwierdzeń (inaczej zaniżona pewność po chwilowej awarii serwera zostałaby na stałe; recenzja PR #45).
+Wyniki z cache nie zużywają limitów `alt_max_obrazow` / `linki_max` ani budżetu czasu – kolejne skany tej samej
+witryny oceniają kolejne obrazy. Limit czasu zadania Celery (`SoftTimeLimitExceeded`) przerywa ocenę od razu.
 
 **Model wizyjny (osoba 4).** Przy `alt_wizja` krok otwiera stronę raz na podstronę (`ctx.otworz`, ten sam limit tempa)
 i dla obrazów, których reguły nie rozstrzygnęły, pyta model wizyjny, czy alt pasuje do obrazu. „Nie” od razu tworzy

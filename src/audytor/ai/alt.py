@@ -14,6 +14,8 @@ from collections import Counter
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from celery.exceptions import SoftTimeLimitExceeded
+
 from .cache import CacheOcen, klucz
 from .klient import KlientLLM
 
@@ -51,6 +53,8 @@ class WynikAlt:
     kryterium: str = KRYTERIUM
     model: str | None = None  # nazwa modelu, gdy ocenił model
     blad_modelu: bool = False  # model nie odpowiedział (sieć, timeout, zły JSON) – ocena nie jest ostateczna
+    nieudane_proby: int = 0    # zapytania bez odpowiedzi (np. serwer padł w trakcie potwierdzeń) – nie do cache
+    z_cache: bool = False      # wynik wzięty z cache – nie zużywa limitu zapytań do modelu
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -149,7 +153,7 @@ def parsuj_odpowiedz(tekst: str) -> dict[str, Any]:
 def ocen_alt(alt: str | None, kontekst: str = "", src: str = "", w_linku: bool = False,
              obraz_opis: str | None = None, *, tekst_linku: str | None = None,
              klient: KlientLLM | None = None, liczba_prob: int = 1, potwierdzenia: int = 0,
-             cache: CacheOcen | None = None) -> WynikAlt:
+             cache: CacheOcen | None = None, tylko_cache: bool = False) -> WynikAlt | None:
     """Ocena altu jednego obrazu.
 
     `alt=None` – brak atrybutu (zawsze błąd); `alt=""` – pusty alt (może być poprawny).
@@ -161,6 +165,9 @@ def ocen_alt(alt: str | None, kontekst: str = "", src: str = "", w_linku: bool =
       Obrazy ocenione jako poprawne kosztują jedno zapytanie (i tak nie tworzą problemu);
     - `liczba_prob=N` (N > 1) – eksperyment ze sprintu 2: zawsze N zapytań z temperaturą TEMPERATURA_PROB.
     `cache` – wynik modelu dla tego samego promptu i modelu jest brany z cache (`audytor.ai.cache`).
+    Do cache trafiają tylko pełne oceny: bez błędu modelu i bez nieudanych potwierdzeń (inaczej zaniżona
+    pewność po chwilowej awarii serwera zostałaby na stałe).
+    `tylko_cache=True` – bez pytania modelu: wynik z cache albo None (limit zapytań wyczerpany w kroku skanu).
     """
     if (w := reguly(alt, w_linku, tekst_linku)):
         return w
@@ -170,10 +177,12 @@ def ocen_alt(alt: str | None, kontekst: str = "", src: str = "", w_linku: bool =
     prompt = zbuduj_prompt(alt, kontekst, src, w_linku, obraz_opis)
     k = klucz("alt", WERSJA_PROMPTU, klient.nazwa_modelu, prompt, liczba_prob, potwierdzenia)
     if cache is not None and (zapisany := cache.pobierz(k)) is not None:
-        return WynikAlt(**zapisany)
+        return WynikAlt(**{**zapisany, "z_cache": True})
+    if tylko_cache:
+        return None
 
     wynik = _ocen_modelem(alt, prompt, klient, liczba_prob, potwierdzenia)
-    if cache is not None and not wynik.blad_modelu:
+    if cache is not None and not wynik.blad_modelu and not wynik.nieudane_proby:
         cache.zapisz(k, wynik.to_dict())
     return wynik
 
@@ -185,6 +194,8 @@ def _zapytaj(klient: KlientLLM, prompt: str, temperatura: float | None, ile: int
     for _ in range(max(0, ile)):
         try:
             odpowiedzi.append(parsuj_odpowiedz(klient.odpowiedz(SYSTEM, prompt, temperatura)))
+        except SoftTimeLimitExceeded:   # limit czasu zadania Celery – kończymy skan, a nie tylko ten obraz
+            raise
         except Exception as exc:  # noqa: BLE001 – błąd sieci, timeout, zły JSON: obraz idzie do człowieka
             ostatni_blad = exc
     return ostatni_blad
@@ -230,4 +241,5 @@ def _ocen_modelem(alt: str | None, prompt: str, klient: KlientLLM, liczba_prob: 
     werdykt = WERDYKT[kategoria]
     if werdykt != "ok" and pewnosc < PROG_PEWNOSCI:   # niska pewność -> do człowieka
         werdykt = "do_weryfikacji"
-    return WynikAlt(werdykt, kategoria, pewnosc, uzasadnienie, "ai", model=klient.nazwa_modelu)
+    return WynikAlt(werdykt, kategoria, pewnosc, uzasadnienie, "ai", model=klient.nazwa_modelu,
+                    nieudane_proby=liczba_pytan - len(odpowiedzi))

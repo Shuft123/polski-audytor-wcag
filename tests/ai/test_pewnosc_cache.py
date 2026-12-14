@@ -67,7 +67,9 @@ def test_cache_returns_same_result_without_model():
     k = Atrapa(BLAD, BLAD, BLAD)
     pierwszy = ocen_alt("Grafika artykułu", "Aktualności", klient=k, potwierdzenia=2, cache=cache)
     drugi = ocen_alt("Grafika artykułu", "Aktualności", klient=k, potwierdzenia=2, cache=cache)
-    assert drugi == pierwszy and len(k.temperatury) == 3
+    assert not pierwszy.z_cache and drugi.z_cache
+    assert (drugi.werdykt, drugi.kategoria, drugi.pewnosc) == (pierwszy.werdykt, pierwszy.kategoria, pierwszy.pewnosc)
+    assert len(k.temperatury) == 3
     ocen_alt("Grafika artykułu", "Inny kontekst", klient=k, potwierdzenia=2, cache=cache)
     assert len(k.temperatury) == 6                     # inny prompt – inny klucz
 
@@ -104,3 +106,36 @@ def test_bad_cache_path_falls_back_to_memory(tmp_path):
 def test_key_is_stable_and_order_sensitive():
     assert klucz("alt", "v3", 1) == klucz("alt", "v3", 1)
     assert klucz("alt", "v3", 1) != klucz("v3", "alt", 1)
+
+
+# --- poprawki po recenzji PR #45 ------------------------------------------------------------------
+
+def test_failed_confirmation_is_not_cached():
+    """Serwer pada w trakcie potwierdzeń -> zaniżona pewność nie może zostać w cache na stałe."""
+    cache = CacheOcen()
+    w = ocen_alt("Coś", klient=Atrapa(BLAD, TimeoutError(), TimeoutError()), potwierdzenia=2, cache=cache)
+    assert (w.pewnosc, w.nieudane_proby, w.blad_modelu) == (0.333, 2, False)
+    assert len(cache) == 0
+    k = Atrapa(BLAD, BLAD, BLAD)                      # drugi skan, serwer działa – pytamy od nowa
+    w = ocen_alt("Coś", klient=k, potwierdzenia=2, cache=cache)
+    assert (w.pewnosc, len(k.temperatury), len(cache)) == (1.0, 3, 1)
+
+
+def test_only_cache_mode():
+    cache = CacheOcen()
+    k = Atrapa(OK)
+    assert ocen_alt("Widok na rynek", klient=k, cache=cache, tylko_cache=True) is None
+    assert k.temperatury == []
+    ocen_alt("Widok na rynek", klient=k, cache=cache)
+    assert ocen_alt("Widok na rynek", klient=k, cache=cache, tylko_cache=True).z_cache
+    assert ocen_alt("IMG_1.jpg", klient=k, tylko_cache=True).zrodlo == "regula"   # reguły zawsze
+
+
+def test_celery_time_limit_is_not_swallowed():
+    import pytest
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    k = Atrapa(SoftTimeLimitExceeded())
+    with pytest.raises(SoftTimeLimitExceeded):
+        ocen_alt("Coś", klient=k, potwierdzenia=2)
+    assert len(k.temperatury) == 1                   # żadnych kolejnych zapytań po przekroczeniu limitu
