@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Raport dostępności – {{ skan.url_startowy }}</title>
+<meta name="author" content="Polski audytor WCAG">
+<meta name="description" content="Automatyczny audyt dostępności cyfrowej (WCAG 2.1 AA), skan #{{ skan.id }}">
+<style>
+  @page { size: A4; margin: 18mm 16mm 20mm;
+          @bottom-right { content: "Strona " counter(page) " z " counter(pages); font-size: 8.5pt; color: #444;
+                         font-family: "DejaVu Sans", "Liberation Sans", sans-serif; } }
+  body { font-family: "DejaVu Sans", "Liberation Sans", sans-serif; font-size: 10pt; line-height: 1.45; color: #111; }
+  h1 { font-size: 19pt; margin: 0 0 4mm; }
+  h2 { font-size: 14pt; margin: 8mm 0 3mm; border-bottom: 1px solid #333; padding-bottom: 1mm; }
+  h3 { font-size: 11pt; margin: 5mm 0 2mm; word-break: break-all; }
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; }
+  th, td { border: 1px solid #777; padding: 1.5mm 2mm; text-align: left; vertical-align: top; }
+  th { background: #e8e8e8; }
+  caption { text-align: left; font-weight: bold; padding-bottom: 1mm; }
+  h2, h3, caption { page-break-after: avoid; }
+  tr { page-break-inside: avoid; }
+  td.liczba, th.liczba { text-align: right; white-space: nowrap; }
+  .url { word-break: break-all; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; word-break: break-all; }
+  .uwaga { border-left: 3pt solid #333; padding: 1mm 3mm; background: #f3f3f3; }
+  .problem { page-break-inside: avoid; margin: 0 0 3mm; }
+  .problem p { margin: 0.5mm 0; }
+  table.dane th { width: 44mm; background: none; border: none; padding-left: 0; }
+  table.dane td { border: none; }
+</style>
+</head>
+<body>
+<h1>Raport dostępności cyfrowej</h1>
+<p>Automatyczny audyt według WCAG 2.1 na poziomie AA (wymagania ustawy z 4 kwietnia 2019 r. o dostępności cyfrowej).</p>
+
+<table class="dane">
+  <tr><th scope="row">Witryna</th><td class="url">{{ skan.url_startowy }}</td></tr>
+  <tr><th scope="row">Skan</th><td>#{{ skan.id }}, tryb „{{ skan.tryb }}”, status: {{ skan.status }}</td></tr>
+  <tr><th scope="row">Wykonano</th><td>{{ skan.rozpoczeto | data }} – {{ skan.zakonczono | data }}</td></tr>
+  <tr><th scope="row">Podstrony</th><td>{{ sprawdzone | length }} sprawdzonych, {{ z_bledem | length }} niesprawdzonych</td></tr>
+  <tr><th scope="row">Raport wygenerowano</th><td>{{ wygenerowano | data }}</td></tr>
+</table>
+
+<p class="uwaga">Wyniki automatyczne nie zastępują audytu eksperckiego. Pozycje oznaczone „Do weryfikacji” (w tym
+oceny modeli AI z podanym poziomem pewności) wymagają sprawdzenia przez człowieka.</p>
+
+<h2>1. Podsumowanie</h2>
+<table>
+  <caption>Liczba problemów</caption>
+  <thead><tr><th scope="col">Rodzaj</th><th scope="col" class="liczba">Liczba</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Błędy</th><td class="liczba">{{ statusy.get("blad", 0) }}</td></tr>
+    <tr><th scope="row">Do weryfikacji</th><td class="liczba">{{ statusy.get("do_weryfikacji", 0) }}</td></tr>
+    {% if podsumowanie.problemy %}
+    <tr><th scope="row">Wystąpienia w szablonie strony (nagłówek, menu, stopka)</th>
+        <td class="liczba">{{ podsumowanie.problemy.z_szablonu }}</td></tr>
+    <tr><th scope="row">Problemy unikalne dla podstron</th><td class="liczba">{{ podsumowanie.problemy.unikalne }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+{% if skan.uwagi %}
+<h3>Uwagi do zakresu skanu</h3>
+<ul>{% for u in skan.uwagi %}<li>{{ u }}</li>{% endfor %}</ul>
+{% endif %}
+
+<h2>2. Deklaracja dostępności</h2>
+{% if deklaracja %}
+<table class="dane">
+  <tr><th scope="row">Znaleziono</th><td>{{ "tak" if deklaracja.znaleziono else "nie" }}</td></tr>
+  {% if deklaracja.url_deklaracji %}<tr><th scope="row">Adres</th><td class="url">{{ deklaracja.url_deklaracji }}</td></tr>{% endif %}
+  <tr><th scope="row">Status</th><td>{{ deklaracja.status }}</td></tr>
+  {% if ocena_deklaracji %}<tr><th scope="row">Ocena treści</th><td>{{ ocena_deklaracji }}</td></tr>{% endif %}
+</table>
+{% set uwagi_deklaracji = walidacja.sprawdzenia | default([]) | selectattr("wynik", "in", ["blad", "ostrzezenie"]) | list %}
+{% if uwagi_deklaracji %}
+<table>
+  <caption>Wymagania deklaracji niespełnione lub do sprawdzenia</caption>
+  <thead><tr><th scope="col">Kod</th><th scope="col">Wymóg</th><th scope="col">Wynik</th><th scope="col">Szczegóły</th></tr></thead>
+  <tbody>
+  {% for s in uwagi_deklaracji %}
+    <tr><td>{{ s.kod }}</td><td>{{ s.wymog }}</td><td>{{ s.wynik }}</td><td>{{ s.szczegoly }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% elif walidacja %}
+<p>Wszystkie sprawdzone wymagania deklaracji są spełnione.</p>
+{% endif %}
+{% else %}
+<p>Deklaracji dostępności nie sprawdzano w tym skanie.</p>
+{% endif %}
+
+<h2>3. Problemy w szablonie strony</h2>
+{% if szablon %}
+<p>Te problemy powtarzają się na wielu podstronach (np. w menu lub stopce) – jedna poprawka usuwa je wszędzie.</p>
+{% for g in szablon %}
+<div class="problem">
+  <h3>{{ g.opis }}</h3>
+  <p>{{ g.status | status }} · WCAG {{ g.kryteria_wcag | join(", ") or "–" }} · waga: {{ g.waga | waga }}
+     · na {{ g.liczba_stron }} podstronach ({{ g.udzial | procent }})</p>
+  <p>Element: <code>{{ g.selektor }}</code></p>
+</div>
+{% endfor %}
+{% else %}
+<p>Nie wykryto problemów wspólnych dla wielu podstron.</p>
+{% endif %}
+
+<h2>4. Podstrony</h2>
+<table>
+  <caption>Sprawdzone podstrony</caption>
+  <thead><tr><th scope="col">Adres</th><th scope="col" class="liczba">Problemy</th>
+             <th scope="col" class="liczba">w tym z szablonu</th></tr></thead>
+  <tbody>
+  {% for p in sprawdzone %}
+    <tr><td class="url">{{ p.url }}</td><td class="liczba">{{ p.liczba }}</td><td class="liczba">{{ p.z_szablonu }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if z_bledem %}
+<table>
+  <caption>Podstrony, których nie udało się sprawdzić</caption>
+  <thead><tr><th scope="col">Adres</th><th scope="col">Powód</th></tr></thead>
+  <tbody>
+  {% for p in z_bledem %}<tr><td class="url">{{ p.url }}</td><td>{{ p.blad }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% for p in sprawdzone if p.problemy %}
+<h3>{{ p.url }}</h3>
+{% for x in p.problemy %}
+<div class="problem">
+  <p><strong>{{ x.opis }}</strong></p>
+  <p>{{ x.status | status }} · WCAG {{ x.kryteria_wcag | join(", ") or "–" }} · waga: {{ x.waga | waga }}
+     · źródło: {{ x.zrodlo }}{% if x.zrodlo != "axe" and x.poziom_pewnosci is not none %} · pewność {{ x.poziom_pewnosci | procent }}{% endif %}</p>
+  {% if x.selektor %}<p>Element: <code>{{ x.selektor }}</code></p>{% endif %}
+  {% if x.uzasadnienie %}<p>Uzasadnienie: {{ x.uzasadnienie }}</p>{% endif %}
+</div>
+{% endfor %}
+{% if p.pominieto %}<p>… oraz {{ p.pominieto }} kolejnych problemów (pełna lista w API: /skany/{{ skan.id }}/wyniki).</p>{% endif %}
+{% endfor %}
+
+{% if skan.dokumenty %}
+<h2>5. Dokumenty do sprawdzenia osobno</h2>
+<p>W witrynie znaleziono linki do dokumentów. Ich dostępności ten skan nie ocenia.</p>
+<ul>{% for d in skan.dokumenty %}<li class="url">{{ d }}</li>{% endfor %}</ul>
+{% endif %}
+</body>
+</html>
