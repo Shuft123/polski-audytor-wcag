@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- Komunikaty są przy polach i powiązane (aria-describedby), ale ogólnikowe: „Nieprawidłowa wartość” bez podpowiedzi formatu PESEL i kodu pocztowego. Oczekiwane: 3.3.3 (brak sugestii poprawki); 3.3.1 spełnione. -->
+<html lang="pl">
+<head><meta charset="utf-8"><title>Wniosek o wydanie zaświadczenia – Gmina Przykładowa</title>
+<style>
+  body { font-family: sans-serif; max-width: 40rem; margin: 2rem auto; }
+  label { display: block; margin-top: 1rem; }
+  .blad-pola { border: 2px solid #d00; }
+  .komunikat { color: #a00000; }
+</style></head>
+<body>
+<main>
+<h1>Wniosek o wydanie zaświadczenia</h1>
+<form action="/zaswiadczenie" method="post" novalidate>
+  <label for="pesel">PESEL (wymagane)</label>
+  <input id="pesel" name="pesel" inputmode="numeric" required aria-invalid="true" aria-describedby="pesel-blad" value="8501011234">
+  <p id="pesel-blad" class="komunikat">Nieprawidłowa wartość.</p>
+  <label for="kod">Kod pocztowy (wymagane)</label>
+  <input id="kod" name="kod" required aria-invalid="true" aria-describedby="kod-blad" value="15350">
+  <p id="kod-blad" class="komunikat">Błąd.</p>
+  <button type="submit">Złóż wniosek</button>
+</form>
+</main>
+</body>
+</html>

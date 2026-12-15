@@ -1,23 +1,29 @@
-"""Walidator deklaracji dostępności v1 (F18): sekcje B i C checklisty (docs/deklaracja-checklista.md).
+"""Walidator deklaracji dostępności v2 (F18): sekcje A, B, C i D checklisty (docs/deklaracja-checklista.md).
 
     from audytor.deklaracja.walidacja import waliduj_deklaracje
 
-    wynik = waliduj_deklaracje(html_deklaracji, url="https://gmina.pl/deklaracja-dostepnosci")
+    wynik = waliduj_deklaracje(html_deklaracji, url="https://gmina.pl/deklaracja-dostepnosci",
+                               adres_witryny="https://gmina.pl/")
     wynik.ocena            # "zgodna" | "z_uwagami" | "niezgodna"
     wynik.to_dict()        # gotowe do JSON i do pola `walidacja` w tabeli wynik_deklaracji
 
-Co sprawdza wersja 1 (bez sieci, tylko HTML strony deklaracji):
+Co sprawdza (bez sieci, tylko HTML strony deklaracji):
 
-- **A3** – deklaracja jest stroną HTML, a nie plikiem PDF/DOC,
-- **B** – identyfikatory `a11y-*` z warunków technicznych 2.0: obecność obowiązkowych i warunkowych (B1),
+- **A3** – deklaracja jest stroną HTML, a nie plikiem PDF/DOC; **A6** (v2) – deklaracja dotyczy sprawdzanej
+  strony (adres w `a11y-url`, np. deklaracja BIP podpięta pod stronę główną gminy),
+- **B** (v1) – identyfikatory `a11y-*` z warunków technicznych 2.0: obecność obowiązkowych i warunkowych (B1),
   unikalność (B2), element `<section>` przy procedurze, aplikacjach, architekturze i komunikacji (B3),
   identyfikatory ze starszej wersji warunków (B4), polskie znaki w identyfikatorach (B5), nieznane
   identyfikatory (B6 – tylko informacja),
-- **C** – wymagane śródtytuły odwzorowane wiernie (C1–C12) i zachowana hierarchia nagłówków (C13).
+- **C** (v1) – wymagane śródtytuły odwzorowane wiernie (C1–C12) i zachowana hierarchia nagłówków (C13),
+- **D** (v2) – treść: formuły wstępu i stanu zgodności (D1, D2), lista niezgodności (D3), daty w `<time>`
+  i ich kolejność (D4), coroczny przegląd do 31 marca (D5), sposób przygotowania (D6), kontakt (D7),
+  procedura i link do RPO (D8), opis dostępności architektonicznej i komunikacyjnej (D9, D10), aplikacje (D11).
 
-Treści (sekcja D: formuły, daty, kontakt, procedura) i porównania z wynikami skanu (F19) wersja 1 nie ocenia.
+A4 (dostępność samej strony deklaracji – axe-core) dopisuje krok skanu (`worker/kroki/deklaracja.py`)
+przez `dopisz_sprawdzenie`. Porównania z wynikami skanu (F19) walidator nie robi.
 Każde sprawdzenie ma wynik: `ok`, `blad` (wymóg niespełniony), `ostrzezenie` (prawdopodobny problem albo
-nie da się tego stwierdzić automatycznie), `nie_dotyczy` albo `info`.
+treść opisowa do weryfikacji przez człowieka), `nie_dotyczy` albo `info`.
 """
 
 from __future__ import annotations
@@ -27,9 +33,12 @@ import re
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from html.parser import HTMLParser
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
+
+from audytor.crawler.links import site_host
 
 from .wymagania import (
+    FORMULA_WSTEPU,
     FORMULY_STATUSU,
     IDENTYFIKATORY,
     IDENTYFIKATORY_PRZESTARZALE,
@@ -39,9 +48,9 @@ from .wymagania import (
     WERSJA_WARUNKOW,
     WSZYSTKIE_ZNANE_ID,
 )
-from .wyszukiwanie import normalize_text
+from .wyszukiwanie import is_document, normalize_text
 
-WERSJA_WALIDATORA = "1"
+WERSJA_WALIDATORA = "2"
 
 # --- wyniki pojedynczego sprawdzenia ------------------------------------------------------
 OK = "ok"
@@ -67,7 +76,6 @@ ID_SEKCJI: tuple[str, ...] = ("a11y-procedura", "a11y-aplikacje", "a11y-architek
 ID_DAT: tuple[str, ...] = ("a11y-data-publikacja", "a11y-data-aktualizacja", "a11y-data-sporzadzenie",
                            "a11y-data-przeglad")
 
-_ROZSZERZENIA_DOKUMENTOW = (".pdf", ".doc", ".docx", ".odt", ".rtf")
 _POPRAWNY_ID = re.compile(r"^a11y-[a-z0-9-]+$")
 _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source",
          "track", "wbr"}
@@ -82,6 +90,9 @@ _TYTUL = NAGLOWKI[0][0]
 _NIEDOSTEPNE = "Niedostępne treści"
 _PRZYGOTOWANIE = "Przygotowanie deklaracji dostępności"
 
+# Stan zgodności do opisów dla ludzi (wartości pola stan_zgodnosci są bez polskich znaków).
+NAZWY_STANOW = {"zgodna": "w pełni zgodna", "czesciowo_zgodna": "częściowo zgodna", "niezgodna": "niezgodna"}
+
 _MIESIACE = {m: i for i, m in enumerate(
     ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "wrzesnia",
      "pazdziernika", "listopada", "grudnia"], start=1)}
@@ -89,8 +100,8 @@ _MIESIACE = {m: i for i, m in enumerate(
 
 @dataclass
 class Sprawdzenie:
-    kod: str            # np. "B1 a11y-wstep", "C4"
-    sekcja: str         # "A" | "B" | "C"
+    kod: str            # np. "B1 a11y-wstep", "C4", "D4 a11y-data-publikacja"
+    sekcja: str         # "A" | "B" | "C" | "D"
     wymog: str
     wynik: str          # jedna z WYNIKI
     szczegoly: str = ""
@@ -105,6 +116,7 @@ class WynikWalidacji:
     sprawdzenia: list[Sprawdzenie] = field(default_factory=list)
     wersja_walidatora: str = WERSJA_WALIDATORA
     wersja_warunkow: str = WERSJA_WARUNKOW
+    rodzaj_podmiotu: str | None = None  # publiczny | prywatny | nieznany – dopisuje przebieg skanu
 
     @property
     def bledy(self) -> list[Sprawdzenie]:
@@ -128,6 +140,18 @@ class WynikWalidacji:
             sekcja[s.wynik] += 1
         return wynik
 
+    @classmethod
+    def z_dict(cls, data: dict) -> WynikWalidacji:
+        """Odtworzenie z `to_dict()` (np. z bazy) – pola wyliczane są pomijane."""
+        return cls(
+            url=data.get("url"), sprawdzono=data["sprawdzono"], struktura=data["struktura"],
+            stan_zgodnosci=data.get("stan_zgodnosci"),
+            sprawdzenia=[Sprawdzenie(**s) for s in data.get("sprawdzenia", [])],
+            wersja_walidatora=data.get("wersja_walidatora", WERSJA_WALIDATORA),
+            wersja_warunkow=data.get("wersja_warunkow", WERSJA_WARUNKOW),
+            rodzaj_podmiotu=data.get("rodzaj_podmiotu"),
+        )
+
     def to_dict(self) -> dict:
         data = asdict(self)
         data["ocena"] = self.ocena
@@ -144,6 +168,7 @@ class _Element:
     tag: str
     attrs: dict[str, str]
     tekst: str = ""
+    linki: list[str] = field(default_factory=list)   # href linków wewnątrz elementu
 
 
 @dataclass
@@ -165,6 +190,7 @@ class _Struktura(HTMLParser):
         self.elementy: list[_Element] = []
         self.naglowki: list[_Naglowek] = []
         self.teksty: list[list[str]] = [[]]       # teksty[i + 1] = tekst pod nagłówkiem i (teksty[0] – przed)
+        self.linki: list[list[str]] = [[]]        # linki[i + 1] = href linków pod nagłówkiem i
         self._stos: list[tuple[str, _Element | None, bool]] = []   # (tag, element a11y, czy nagłówek)
         self._pomijaj = 0
         self._naglowek: list[str] | None = None
@@ -177,6 +203,14 @@ class _Struktura(HTMLParser):
         if ident.lower().startswith("a11y"):
             element = _Element(ident, tag, a)
             self.elementy.append(element)
+        if tag == "a" and a.get("href", "").strip() and not self._pomijaj:
+            href = a["href"].strip()
+            self.linki[-1].append(href)
+            for _, otwarty, _ in self._stos:
+                if otwarty is not None:
+                    otwarty.linki.append(href)
+            if element is not None:
+                element.linki.append(href)
         if tag in _VOID:
             return
         if tag in _POMIJANE:
@@ -219,6 +253,7 @@ class _Struktura(HTMLParser):
         self._naglowek = None
         self.naglowki.append(_Naglowek(self._poziom, _norm_naglowek(oryginal), oryginal))
         self.teksty.append([])
+        self.linki.append([])
 
     def close(self) -> None:
         super().close()
@@ -243,27 +278,29 @@ def _pasuje(naglowek: str, wzorzec: str) -> bool:
 
 
 # --- pomocnicze -----------------------------------------------------------------------------
+def data_z_tekstu(tekst: str) -> date | None:
+    """Data z tekstu: rrrr-mm-dd, dd.mm.rrrr albo „5 lutego 2020 r.” (None – brak albo niepoprawna)."""
+    if m := re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})", tekst):
+        r, mies, d = (int(x) for x in m.groups())
+    elif m := re.search(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b", tekst):
+        d, mies, r = (int(x) for x in m.groups())
+    elif m := re.search(r"\b(\d{1,2})\s+([a-z]+)\s+(\d{4})\b", normalize_text(tekst)):
+        if m.group(2) not in _MIESIACE:
+            return None
+        d, mies, r = int(m.group(1)), _MIESIACE[m.group(2)], int(m.group(3))
+    else:
+        return None
+    try:
+        return date(r, mies, d)
+    except ValueError:
+        return None
+
+
 def _data(element: _Element | None) -> date | None:
-    """Data z atrybutu datetime albo z tekstu (rrrr-mm-dd, dd.mm.rrrr, „5 lutego 2020 r.”)."""
+    """Data z atrybutu datetime albo z tekstu elementu."""
     if element is None:
         return None
-    kandydaci = [element.attrs.get("datetime", ""), element.tekst]
-    for tekst in kandydaci:
-        if m := re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})", tekst):
-            r, mies, d = (int(x) for x in m.groups())
-        elif m := re.search(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b", tekst):
-            d, mies, r = (int(x) for x in m.groups())
-        elif m := re.search(r"\b(\d{1,2})\s+([a-z]+)\s+(\d{4})\b", normalize_text(tekst)):
-            if m.group(2) not in _MIESIACE:
-                continue
-            d, mies, r = int(m.group(1)), _MIESIACE[m.group(2)], int(m.group(3))
-        else:
-            continue
-        try:
-            return date(r, mies, d)
-        except ValueError:
-            continue
-    return None
+    return data_z_tekstu(element.attrs.get("datetime", "")) or data_z_tekstu(element.tekst)
 
 
 def stan_zgodnosci(tekst: str) -> str | None:
@@ -286,16 +323,20 @@ def stan_zgodnosci(tekst: str) -> str | None:
 
 
 def jest_dokumentem(url: str | None, html: str) -> bool:
-    """A3: deklaracja w PDF/DOC zamiast strony HTML."""
-    sciezka = urlsplit(url or "").path.lower()
-    return sciezka.endswith(_ROZSZERZENIA_DOKUMENTOW) or html.lstrip()[:5] == "%PDF-"
+    """A3: deklaracja w PDF/DOC zamiast strony HTML (rozszerzenie adresu albo początek pliku)."""
+    return is_document(url or "", html)
 
 
 # --- walidacja ------------------------------------------------------------------------------
-def waliduj_deklaracje(html: str, url: str | None = None, dzis: date | None = None) -> WynikWalidacji:
-    """Sprawdza stronę deklaracji według sekcji B i C checklisty (i A3). Nie używa sieci."""
+def waliduj_deklaracje(html: str, url: str | None = None, dzis: date | None = None, *,
+                       adres_witryny: str | None = None, dokument: bool = False) -> WynikWalidacji:
+    """Sprawdza stronę deklaracji według checklisty (A3, A6, B, C, D). Nie używa sieci.
+
+    `adres_witryny` – strona, której deklaracja ma dotyczyć (A6; bez niego A6 nie jest sprawdzane).
+    `dokument` – pod adresem był plik PDF/DOC (wyszukiwanie wie to z odpowiedzi serwera).
+    """
     dzis = dzis or date.today()
-    if jest_dokumentem(url, html):
+    if dokument or jest_dokumentem(url, html):
         return WynikWalidacji(url, dzis.isoformat(), STRUKTURA_DOKUMENT, None, [Sprawdzenie(
             "A3", "A", "Deklaracja jest stroną HTML, nie plikiem PDF/DOC", BLAD,
             "Deklaracja opublikowana jako dokument – warunki techniczne wymagają strony internetowej "
@@ -326,7 +367,17 @@ def waliduj_deklaracje(html: str, url: str | None = None, dzis: date | None = No
     sprawdzenia = [Sprawdzenie("A3", "A", "Deklaracja jest stroną HTML, nie plikiem PDF/DOC", OK)]
     sprawdzenia += _sekcja_b(elementy, zakres, dzis)
     sprawdzenia += _sekcja_c(zakres, stan, elementy)
+    if adres_witryny:
+        sprawdzenia.append(_dotyczy_strony(elementy, url, adres_witryny))
+    sprawdzenia += _sekcja_d(elementy, zakres, stan, dzis)
     return WynikWalidacji(url, dzis.isoformat(), struktura, stan, sprawdzenia)
+
+
+def dopisz_sprawdzenie(walidacja: dict, sprawdzenie: Sprawdzenie) -> dict:
+    """Dopisuje sprawdzenie do wyniku z `to_dict()` i przelicza ocenę oraz podsumowanie (np. A4 w kroku skanu)."""
+    wynik = WynikWalidacji.z_dict(walidacja)
+    wynik.sprawdzenia = [s for s in wynik.sprawdzenia if s.kod != sprawdzenie.kod] + [sprawdzenie]
+    return wynik.to_dict()
 
 
 class _Zakres:
@@ -337,6 +388,7 @@ class _Zakres:
     """
 
     def __init__(self, parser: _Struktura) -> None:
+        self._parser = parser
         naglowki = parser.naglowki
         tytul = next((i for i, n in enumerate(naglowki) if n.poziom <= 2 and _pasuje(n.tekst, _TYTUL)), None)
         if tytul is None:
@@ -349,13 +401,32 @@ class _Zakres:
                 break
             if any(_pasuje(naglowki[i].tekst, t) for t, _, _ in NAGLOWKI[1:]):
                 koniec = i
+        # Podsekcje ostatniego rozpoznanego śródtytułu też należą do deklaracji (np. h3 pod „Dostępność
+        # architektoniczna”); stopka strony zaczyna się nagłówkiem tego samego albo wyższego poziomu.
+        if naglowki and koniec > start:
+            poziom_konca = naglowki[koniec].poziom
+            while koniec + 1 < len(naglowki) and naglowki[koniec + 1].poziom > poziom_konca:
+                koniec += 1
         self.naglowki = naglowki[start:koniec + 1] if naglowki else []
-        # tekst pod nagłówkami z zakresu; dla strony bez nagłówków – cały tekst
+        # tekst i linki pod nagłówkami z zakresu; dla strony bez nagłówków – cała strona
         kawalki = parser.teksty[start + 1:koniec + 2] if naglowki else parser.teksty
         self.tekst = " ".join(" ".join(k) for k in kawalki)
+        linki = parser.linki[start + 1:koniec + 2] if naglowki else parser.linki
+        self.linki = [href for k in linki for href in k]
 
     def znajdz(self, wzorzec: str) -> _Naglowek | None:
         return next((n for n in self.naglowki if _pasuje(n.tekst, wzorzec)), None)
+
+    def sekcja(self, naglowek: _Naglowek) -> tuple[str, str, list[str]]:
+        """Tekst, podtytuły i linki pod nagłówkiem – z podsekcjami, do następnego nagłówka tego samego poziomu."""
+        wszystkie = self._parser.naglowki
+        i = next(k for k, n in enumerate(wszystkie) if n is naglowek)
+        j = next((k for k in range(i + 1, len(wszystkie)) if wszystkie[k].poziom <= naglowek.poziom),
+                 len(wszystkie))
+        tekst = " ".join(" ".join(self._parser.teksty[k + 1]) for k in range(i, j))
+        podtytuly = " ".join(wszystkie[k].oryginal for k in range(i + 1, j))
+        linki = [href for k in range(i, j) for href in self._parser.linki[k + 1]]
+        return tekst, podtytuly, linki
 
     def podobny(self, wzorzec: str) -> _Naglowek | None:
         """Nagłówek o podobnym brzmieniu (np. „Przygotowanie deklaracji”) – podpowiedź w opisie błędu.
@@ -498,7 +569,7 @@ def _brak_naglowka(tekst: str, wymagany: bool, stan: str | None,
                    elementy: dict[str, list[_Element]]) -> tuple[str, str]:
     if tekst == _NIEDOSTEPNE:
         if stan in ("czesciowo_zgodna", "niezgodna"):
-            return BLAD, f"Brak śródtytułu, a stan zgodności to „{stan.replace('_', ' ')}”."
+            return BLAD, f"Brak śródtytułu, a stan zgodności to „{NAZWY_STANOW[stan]}”."
         if stan is None:
             return OSTRZEZENIE, "Brak śródtytułu; nie udało się ustalić stanu zgodności."
         return NIE_DOTYCZY, "Strona deklaruje pełną zgodność."
@@ -523,3 +594,355 @@ def _hierarchia(zakres: _Zakres) -> Sprawdzenie:
     if przeskoki:
         return Sprawdzenie("C13", "C", wymog, BLAD, "Przeskoki poziomów: " + "; ".join(przeskoki[:3]))
     return Sprawdzenie("C13", "C", wymog, OK)
+
+
+# --- A6: deklaracja dotyczy sprawdzanej strony ------------------------------------------------
+_DOMENA = re.compile(r"\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b")
+
+
+def _host_z_elementu(element: _Element, url: str | None) -> str:
+    """Host strony z a11y-url: z href linku (względny – wobec adresu deklaracji), adresu albo domeny w tekście."""
+    for href in [element.attrs.get("href", ""), *element.linki]:
+        href = href.strip()
+        if href.lower().startswith(("http://", "https://")):
+            return site_host(href)
+        if href and url and not href.lower().startswith(("mailto:", "tel:", "javascript:", "#")):
+            return site_host(urljoin(url, href))
+    tekst = element.tekst.strip().lower()
+    if m := re.search(r"https?://\S+", tekst):
+        return site_host(m.group(0))
+    if m := _DOMENA.search(tekst):
+        return site_host("https://" + m.group(1))
+    return ""
+
+
+def _dotyczy_strony(elementy: dict[str, list[_Element]], url: str | None, adres_witryny: str) -> Sprawdzenie:
+    wymog = "Deklaracja dotyczy sprawdzanej strony (adres w a11y-url)"
+    witryna = site_host(adres_witryny)
+    if "a11y-url" not in elementy:
+        return Sprawdzenie("A6", "A", wymog, NIE_DOTYCZY, "Brak a11y-url – zob. B1.")
+    host = _host_z_elementu(elementy["a11y-url"][0], url)
+    if not host:
+        return Sprawdzenie("A6", "A", wymog, OSTRZEZENIE, "Nie udało się odczytać adresu strony z a11y-url.")
+    inna_domena = url is not None and site_host(url) != witryna
+    if host == witryna:
+        uwaga = f"Deklaracja opublikowana na innej domenie ({site_host(url or '')})." if inna_domena else ""
+        return Sprawdzenie("A6", "A", wymog, OK, uwaga)
+    szczegoly = f"Deklaracja dotyczy strony {host}, a sprawdzana jest {witryna}."
+    if "bip" in host.split("."):
+        szczegoly += " To deklaracja BIP – strona główna potrzebuje własnej deklaracji (art. 10)."
+    return Sprawdzenie("A6", "A", wymog, BLAD, szczegoly)
+
+
+# --- D: treść deklaracji ----------------------------------------------------------------------
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_EMAIL_UKRYTY = re.compile(r"[(\[]\s*at\s*[)\]]|\bmalpa\b|\bkropka\b|\[dot\]|\(dot\)")
+_ZAKRESY = {"strony internetowej", "strona internetowa", "aplikacji mobilnej", "aplikacja mobilna"}
+_TEMATY_ARCHITEKTURY: tuple[tuple[str, str], ...] = (
+    ("wejście do budynku", r"wejsc|wejsci"),
+    ("schody, winda albo pochylnia", r"wind|schod|pochyl|podjazd|platform"),
+    ("pętla indukcyjna", r"petl\w*\s+indukcyjn"),
+    ("miejsca parkingowe", r"parking|miejsc\w*\s+postojow|miejsc\w*\s+parkingow|koperty?\b"),
+    ("pies asystujący", r"\bps\w*\s+asystuj|\bpies\s+asystuj"),
+    ("tłumacz PJM", r"migow|\bpjm\b|tlumacz"),
+)
+_PJM = re.compile(r"migow|\bpjm\b|tlumacz")
+_NAGLOWEK_ELEMENTU = re.compile(r"^h[1-6]$")
+
+
+def _element(elementy: dict[str, list[_Element]], ident: str) -> _Element | None:
+    return (elementy.get(ident) or [None])[0]
+
+
+def _tresc_sekcji(elementy: dict[str, list[_Element]], zakres: _Zakres, ident: str,
+                  naglowek: str) -> tuple[str, list[str]] | None:
+    """Tekst (znormalizowany) i linki sekcji: element `ident`, a gdy go nie ma – sekcja pod śródtytułem.
+
+    Stary wzór kładzie identyfikator na samym nagłówku (<h2 id="a11y-architektura">) – wtedy bierzemy
+    tekst pod tym nagłówkiem.
+    """
+    e = _element(elementy, ident)
+    if e is not None and not _NAGLOWEK_ELEMENTU.match(e.tag):
+        return normalize_text(e.tekst), e.linki
+    n = None
+    if e is not None:
+        tekst_e = _norm_naglowek(e.tekst)
+        n = next((x for x in zakres.naglowki if x.tekst == tekst_e), None)
+    n = n or zakres.znajdz(naglowek)
+    if n is None:
+        return None
+    tekst, podtytuly, linki = zakres.sekcja(n)
+    return normalize_text(f"{podtytuly} {tekst}"), linki
+
+
+def _sekcja_d(elementy: dict[str, list[_Element]], zakres: _Zakres, stan: str | None,
+              dzis: date) -> list[Sprawdzenie]:
+    wyniki: list[Sprawdzenie] = []
+    wyniki += _wstep(elementy, zakres)
+    wyniki.append(_formula_stanu(elementy, zakres))
+    wyniki.append(_lista_niezgodnosci(zakres, stan))
+    wyniki += _daty(elementy, dzis)
+    wyniki.append(_przeglad(elementy, dzis))
+    wyniki.append(_sposob_przygotowania(zakres))
+    wyniki += _kontakt(elementy)
+    wyniki += _procedura(elementy, zakres)
+    wyniki.append(_architektura(elementy, zakres))
+    wyniki.append(_komunikacja(elementy, zakres))
+    wyniki.append(_aplikacje(elementy, zakres))
+    return wyniki
+
+
+def _wstep(elementy: dict[str, list[_Element]], zakres: _Zakres) -> list[Sprawdzenie]:
+    """D1: formuła wstępu ze wzoru i rodzaj rozwiązania w a11y-zakres."""
+    e = _element(elementy, "a11y-wstep")
+    tekst = normalize_text(e.tekst if e is not None else zakres.tekst)
+    braki = []
+    if normalize_text(FORMULA_WSTEPU) not in tekst:
+        braki.append(f"„{FORMULA_WSTEPU}”")
+    if "4 kwietnia 2019" not in tekst:
+        braki.append("odwołania do ustawy z dnia 4 kwietnia 2019 r.")
+    wymog = "Oświadczenie wstępne według wzoru (podmiot zobowiązuje się zapewnić dostępność… zgodnie z ustawą)"
+    wyniki = [Sprawdzenie("D1", "D", wymog, BLAD if braki else OK,
+                          ("Brak " + " i ".join(braki) + ".") if braki else "")]
+    zakres_el = _element(elementy, "a11y-zakres")
+    if zakres_el is not None:
+        wartosc = normalize_text(zakres_el.tekst)
+        wyniki.append(Sprawdzenie(
+            "D1 a11y-zakres", "D", "a11y-zakres to „strona internetowa” albo „aplikacja mobilna”",
+            OK if wartosc in _ZAKRESY else OSTRZEZENIE,
+            "" if wartosc in _ZAKRESY else f"Jest „{zakres_el.tekst.strip()[:60]}”.",
+        ))
+    return wyniki
+
+
+def _formula_stanu(elementy: dict[str, list[_Element]], zakres: _Zakres) -> Sprawdzenie:
+    """D2: dokładnie jedna z trzech formuł stanu zgodności."""
+    e = _element(elementy, "a11y-status")
+    zrodlo = e.tekst if e is not None and e.tekst.strip() else zakres.tekst
+    tekst = normalize_text(zrodlo)
+    formuly = [stan for stan, f in FORMULY_STATUSU.items() if normalize_text(f) in tekst]
+    wymog = "Stan zgodności jedną z formuł: „jest w pełni zgodna / częściowo zgodna / niezgodna z załącznikiem…”"
+    if len(formuly) == 1:
+        return Sprawdzenie("D2", "D", wymog, OK)
+    if formuly:
+        return Sprawdzenie("D2", "D", wymog, BLAD, "Kilka różnych formuł stanu: " + ", ".join(formuly) + ".")
+    rozpoznany = stan_zgodnosci(zrodlo)
+    szczegoly = "Brak formuły ze wzoru."
+    if rozpoznany:
+        szczegoly += f" Stan podany inaczej (rozpoznano: {NAZWY_STANOW[rozpoznany]})."
+    return Sprawdzenie("D2", "D", wymog, BLAD, szczegoly)
+
+
+def _lista_niezgodnosci(zakres: _Zakres, stan: str | None) -> Sprawdzenie:
+    """D3: przy stanie „częściowo zgodna” / „niezgodna” – wymienione niezgodności i wyłączenia."""
+    wymog = "Przy stanie częściowo zgodna / niezgodna: lista niezgodności i wyłączeń"
+    if stan not in ("czesciowo_zgodna", "niezgodna"):
+        powod = "Strona deklaruje pełną zgodność." if stan == "zgodna" else "Nie ustalono stanu zgodności."
+        return Sprawdzenie("D3", "D", wymog, NIE_DOTYCZY, powod)
+    n = zakres.znajdz(_NIEDOSTEPNE)
+    if n is None:
+        return Sprawdzenie("D3", "D", wymog, NIE_DOTYCZY, "Brak śródtytułu „Niedostępne treści” – zob. C3.")
+    tekst, _, _ = zakres.sekcja(n)
+    if len(tekst.split()) < 3:
+        return Sprawdzenie("D3", "D", wymog, BLAD, "Sekcja „Niedostępne treści” jest pusta.")
+    return Sprawdzenie("D3", "D", wymog, OK)
+
+
+def _daty(elementy: dict[str, list[_Element]], dzis: date) -> list[Sprawdzenie]:
+    """D4: daty w <time datetime="rrrr-mm-dd">, zgodne z tekstem, nie z przyszłości; kolejność dat."""
+    wyniki = []
+    for ident in ID_DAT:
+        e = _element(elementy, ident)
+        if e is None:
+            continue                      # brak identyfikatora zgłasza B1
+        kod, wymog = f"D4 {ident}", f"{ident}: element <time datetime=\"rrrr-mm-dd\">, data poprawna"
+        if e.tag != "time":
+            odczytana = _data(e)
+            dopisek = f" (odczytano {odczytana.isoformat()})" if odczytana else ""
+            wyniki.append(Sprawdzenie(kod, "D", wymog, BLAD, f"Data na elemencie <{e.tag}> zamiast <time>{dopisek}."))
+            continue
+        atrybut = e.attrs.get("datetime", "").strip()
+        z_atrybutu = data_z_tekstu(atrybut) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", atrybut) else None
+        if z_atrybutu is None:
+            wyniki.append(Sprawdzenie(kod, "D", wymog, BLAD, f"datetime=„{atrybut}” to nie data rrrr-mm-dd."))
+            continue
+        z_tekstu = data_z_tekstu(e.tekst)
+        if z_tekstu is not None and z_tekstu != z_atrybutu:
+            wyniki.append(Sprawdzenie(kod, "D", wymog, BLAD,
+                                      f"Tekst ({z_tekstu.isoformat()}) i datetime ({atrybut}) to różne daty."))
+        elif z_atrybutu > dzis:
+            wyniki.append(Sprawdzenie(kod, "D", wymog, BLAD, f"Data z przyszłości: {atrybut}."))
+        else:
+            wyniki.append(Sprawdzenie(kod, "D", wymog, OK))
+
+    pary = [("a11y-data-publikacja", "a11y-data-aktualizacja", "aktualizacja przed publikacją"),
+            ("a11y-data-sporzadzenie", "a11y-data-przeglad", "przegląd przed sporządzeniem")]
+    bledy, sprawdzone = [], 0
+    for wczesniej, pozniej, opis in pary:
+        a, b = _data(_element(elementy, wczesniej)), _data(_element(elementy, pozniej))
+        if a is None or b is None:
+            continue
+        sprawdzone += 1
+        if b < a:
+            bledy.append(f"{opis} ({b.isoformat()} < {a.isoformat()})")
+    wymog = "Kolejność dat: aktualizacja nie przed publikacją, przegląd nie przed sporządzeniem"
+    if not sprawdzone:
+        wyniki.append(Sprawdzenie("D4 kolejnosc", "D", wymog, NIE_DOTYCZY, "Brak par dat do porównania."))
+    else:
+        wyniki.append(Sprawdzenie("D4 kolejnosc", "D", wymog, BLAD if bledy else OK,
+                                  ("Niepoprawna kolejność: " + "; ".join(bledy) + ".") if bledy else ""))
+    return wyniki
+
+
+def termin_przegladu(dzis: date) -> tuple[date, date]:
+    """Okno ostatniego wymaganego przeglądu (art. 11: co roku do 31 marca): (od, do) według daty `dzis`.
+
+    Np. 29.11.2026 -> (2025-04-01, 2026-03-31): przegląd z tego okna albo późniejszy jest aktualny.
+    """
+    rok = dzis.year if dzis > date(dzis.year, 3, 31) else dzis.year - 1
+    return date(rok - 1, 4, 1), date(rok, 3, 31)
+
+
+def _przeglad(elementy: dict[str, list[_Element]], dzis: date) -> Sprawdzenie:
+    """D5: deklaracja przejrzana w ostatnim rocznym cyklu (sporządzona w nim też się liczy)."""
+    wymog = "Coroczny przegląd deklaracji do 31 marca (art. 11) – data przeglądu aktualna"
+    daty = [d for d in (_data(_element(elementy, "a11y-data-przeglad")),
+                        _data(_element(elementy, "a11y-data-sporzadzenie"))) if d is not None]
+    if not daty:
+        return Sprawdzenie("D5", "D", wymog, OSTRZEZENIE, "Nie udało się odczytać daty sporządzenia ani przeglądu.")
+    ostatnia = max(daty)
+    od, do = termin_przegladu(dzis)
+    if ostatnia >= od:
+        nastepny = date(do.year + 1, 3, 31)
+        return Sprawdzenie("D5", "D", wymog, OK,
+                           f"Ostatnia data: {ostatnia.isoformat()}; kolejny przegląd do {nastepny.isoformat()}.")
+    return Sprawdzenie("D5", "D", wymog, BLAD,
+                       f"Ostatni przegląd (albo sporządzenie): {ostatnia.isoformat()} – wymagany przegląd "
+                       f"między {od.isoformat()} a {do.isoformat()}.")
+
+
+def _sposob_przygotowania(zakres: _Zakres) -> Sprawdzenie:
+    """D6: samoocena albo badanie podmiotu zewnętrznego (treść opisowa – tylko ostrzeżenie)."""
+    wymog = "Sposób przygotowania deklaracji: samoocena albo badanie podmiotu zewnętrznego"
+    n = zakres.znajdz(_PRZYGOTOWANIE)
+    tekst = normalize_text(" ".join(zakres.sekcja(n)[:2]) if n is not None else zakres.tekst)
+    if "samoocen" in tekst:
+        return Sprawdzenie("D6", "D", wymog, OK, "Samoocena.")
+    if re.search(r"badani|audyt|podmiot\w*\s+zewnetrzn|firm[aeyę]?\b", tekst):
+        return Sprawdzenie("D6", "D", wymog, OK, "Badanie zewnętrzne.")
+    return Sprawdzenie("D6", "D", wymog, OSTRZEZENIE,
+                       "Do weryfikacji – nie podano, czy to samoocena, czy badanie podmiotu zewnętrznego.")
+
+
+def _kontakt(elementy: dict[str, list[_Element]]) -> list[Sprawdzenie]:
+    """D7: osoba lub komórka, poprawny e-mail (link mailto:), numer telefonu."""
+    wyniki = []
+    kontakt = _element(elementy, "a11y-kontakt")
+    if kontakt is not None:
+        pusty = len(kontakt.tekst.strip()) < 3
+        wyniki.append(Sprawdzenie("D7 a11y-kontakt", "D", "Kontakt: osoba albo komórka",
+                                  BLAD if pusty else OK, "Pusty element." if pusty else ""))
+    email = _element(elementy, "a11y-email")
+    if email is not None:
+        linki = [email.attrs.get("href", "")] + email.linki
+        adresy = _EMAIL.findall(email.tekst + " " + " ".join(linki))
+        wymog = "Kontakt: poprawny adres e-mail"
+        if not adresy and _EMAIL_UKRYTY.search(normalize_text(email.tekst + " " + " ".join(linki))):
+            wyniki.append(Sprawdzenie("D7 a11y-email", "D", wymog, OSTRZEZENIE,
+                                      "Do weryfikacji – adres zapisany w formie chronionej przed spamem "
+                                      f"(„{email.tekst.strip()[-50:]}”), nieczytelnej dla programów."))
+        elif not adresy:
+            wyniki.append(Sprawdzenie("D7 a11y-email", "D", wymog, BLAD, "Brak poprawnego adresu e-mail."))
+        elif email.tag == "a" and not email.attrs.get("href", "").lower().startswith("mailto:"):
+            wyniki.append(Sprawdzenie("D7 a11y-email", "D", wymog, OSTRZEZENIE, "Link e-mail bez „mailto:”."))
+        else:
+            wyniki.append(Sprawdzenie("D7 a11y-email", "D", wymog, OK))
+    telefon = _element(elementy, "a11y-telefon")
+    if telefon is not None:
+        cyfry = re.sub(r"\D", "", telefon.tekst + " " + telefon.attrs.get("href", ""))
+        za_malo = len(cyfry) < 9
+        wyniki.append(Sprawdzenie("D7 a11y-telefon", "D", "Kontakt: numer telefonu (co najmniej 9 cyfr)",
+                                  BLAD if za_malo else OK,
+                                  f"Jest „{telefon.tekst.strip()[:40]}”." if za_malo else ""))
+    return wyniki
+
+
+def _procedura(elementy: dict[str, list[_Element]], zakres: _Zakres) -> list[Sprawdzenie]:
+    """D8: procedura z art. 18 – prawo do żądania i skargi, terminy 7 dni / 2 miesiące, link do RPO."""
+    zrodlo = _tresc_sekcji(elementy, zakres, "a11y-procedura", "Obsługa wniosków i skarg związanych z dostępnością")
+    if zrodlo is None:
+        return [Sprawdzenie("D8", "D", "Procedura wniosków i skarg (art. 18)", NIE_DOTYCZY,
+                            "Brak sekcji procedury – zob. B1 a11y-procedura i C8.")]
+    tekst, linki = zrodlo
+    cala = normalize_text(zakres.tekst)       # część deklaracji wpisuje terminy w „Informacje zwrotne…”
+    poza = " (poza sekcją procedury)"
+    wyniki = []
+
+    def rpo(hrefs: list[str]) -> bool:
+        return any((urlsplit(h).hostname or "").lower().endswith("rpo.gov.pl") for h in hrefs)
+
+    wymog = "Procedura: link do Rzecznika Praw Obywatelskich"
+    if rpo(linki):
+        wyniki.append(Sprawdzenie("D8 rpo", "D", wymog, OK))
+    elif rpo(zakres.linki):
+        wyniki.append(Sprawdzenie("D8 rpo", "D", wymog, OK, "Link do RPO" + poza + "."))
+    elif "rzecznik" in tekst or "rzecznik" in cala:
+        wyniki.append(Sprawdzenie("D8 rpo", "D", wymog, BLAD, "Jest wzmianka o RPO, ale bez linku do rpo.gov.pl."))
+    else:
+        wyniki.append(Sprawdzenie("D8 rpo", "D", wymog, BLAD, "Brak informacji o RPO i linku do rpo.gov.pl."))
+
+    wyniki.append(_wzmianki(
+        "D8 terminy", "Procedura: terminy 7 dni i najpóźniej 2 miesiące", tekst, cala,
+        (("termin 7 dni", r"\b(7|siedmiu)\s+dni"), ("wydłużenie do 2 miesięcy", r"\b(2|dwoch|dwa)\s+miesi"))))
+    wyniki.append(_wzmianki(
+        "D8 prawa", "Procedura: prawo do żądania dostępności i do skargi", tekst, cala,
+        (("prawo do żądania dostępności", r"zada[nc]|zazada"), ("prawo do skargi", r"skarg"))))
+    return wyniki
+
+
+def _wzmianki(kod: str, wymog: str, tekst: str, cala: str, wzorce: tuple[tuple[str, str], ...]) -> Sprawdzenie:
+    """Słowa kluczowe najpierw w sekcji, potem w całej deklaracji – brak to ostrzeżenie (treść do weryfikacji)."""
+    braki = [opis for opis, wzor in wzorce if not re.search(wzor, tekst) and not re.search(wzor, cala)]
+    if braki:
+        return Sprawdzenie(kod, "D", wymog, OSTRZEZENIE, "Do weryfikacji – brak wzmianki: " + ", ".join(braki) + ".")
+    poza = [opis for opis, wzor in wzorce if not re.search(wzor, tekst)]
+    return Sprawdzenie(kod, "D", wymog, OK, ("Poza sekcją procedury: " + ", ".join(poza) + ".") if poza else "")
+
+
+def _architektura(elementy: dict[str, list[_Element]], zakres: _Zakres) -> Sprawdzenie:
+    """D9: opis dostępności architektonicznej (albo link a11y-architektura-url) – treść do weryfikacji."""
+    wymog = "Dostępność architektoniczna: wejście, bariery, pętla, parking, pies asystujący, PJM"
+    if "a11y-architektura-url" in elementy:
+        return Sprawdzenie("D9", "D", wymog, OK, "Opis na osobnej stronie (a11y-architektura-url).")
+    zrodlo = _tresc_sekcji(elementy, zakres, "a11y-architektura", "Dostępność architektoniczna")
+    if zrodlo is None:
+        return Sprawdzenie("D9", "D", wymog, NIE_DOTYCZY, "Brak sekcji – zob. B1 i C11.")
+    braki = [temat for temat, wzor in _TEMATY_ARCHITEKTURY if not re.search(wzor, zrodlo[0])]
+    if len(braki) >= 2:
+        return Sprawdzenie("D9", "D", wymog, OSTRZEZENIE, "Do weryfikacji – brak wzmianki o: " + ", ".join(braki) + ".")
+    return Sprawdzenie("D9", "D", wymog, OK, ("Bez wzmianki o: " + braki[0] + ".") if braki else "")
+
+
+def _komunikacja(elementy: dict[str, list[_Element]], zakres: _Zakres) -> Sprawdzenie:
+    """D10: informacja o tłumaczu polskiego języka migowego."""
+    wymog = "Dostępność komunikacyjno-informacyjna: tłumacz polskiego języka migowego"
+    zrodlo = _tresc_sekcji(elementy, zakres, "a11y-komunikacja", "Dostępność komunikacyjno-informacyjna")
+    if zrodlo is None:
+        return Sprawdzenie("D10", "D", wymog, NIE_DOTYCZY, "Brak sekcji – zob. B1 i C12.")
+    if _PJM.search(zrodlo[0]):
+        return Sprawdzenie("D10", "D", wymog, OK)
+    return Sprawdzenie("D10", "D", wymog, OSTRZEZENIE, "Do weryfikacji – brak informacji o tłumaczu PJM.")
+
+
+def _aplikacje(elementy: dict[str, list[_Element]], zakres: _Zakres) -> Sprawdzenie:
+    """D11: przy sekcji aplikacji – linki do deklaracji aplikacji (albo informacja, że ich nie ma)."""
+    wymog = "Aplikacje mobilne: linki do ich deklaracji dostępności"
+    zrodlo = _tresc_sekcji(elementy, zakres, "a11y-aplikacje", "Aplikacje mobilne")
+    if zrodlo is None:
+        return Sprawdzenie("D11", "D", wymog, NIE_DOTYCZY, "Deklaracja nie wymienia aplikacji mobilnych.")
+    tekst, linki = zrodlo
+    if re.search(r"\bnie\s+(posiada|udostepnia|ma)\b|brak\s+aplikacji", tekst):
+        return Sprawdzenie("D11", "D", wymog, OK, "Podmiot nie ma aplikacji mobilnych.")
+    if linki:
+        return Sprawdzenie("D11", "D", wymog, OK)
+    return Sprawdzenie("D11", "D", wymog, OSTRZEZENIE, "Do weryfikacji – sekcja aplikacji bez linków.")

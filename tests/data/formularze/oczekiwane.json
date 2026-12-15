@@ -1,0 +1,175 @@
+{
+  "opis": "Zbiór formularzy testowych pod ocenę komunikatów błędów (F12, sprint 4) – osoba 5, sprint 3. Formularze są w stanie po błędnym wysłaniu (komunikaty już w HTML), oprócz 06 – tam komunikaty dopisuje skrypt po kliknięciu przycisku (test w przeglądarce). `oczekiwane` – problemy, które moduł F12 powinien zgłosić; `wykrywa` podpowiada, czym: axe (reguła axe-core), reguly (własna heurystyka bez modelu), ai (ocena treści komunikatu przez model, zawsze „do weryfikacji”), reczne (tylko przegląd człowieka). Ustalone ręcznie z WCAG 2.1.",
+  "kryteria": {
+    "1.3.1": "Informacje i relacje (A)",
+    "1.4.1": "Użycie koloru (A)",
+    "3.1.2": "Język części (AA)",
+    "3.3.1": "Identyfikacja błędu (A)",
+    "3.3.2": "Etykiety lub instrukcje (A)",
+    "3.3.3": "Sugestie korekty błędów (AA)",
+    "3.3.4": "Zapobieganie błędom – prawnym, finansowym, w danych (AA)",
+    "4.1.2": "Nazwa, rola, wartość (A)",
+    "4.1.3": "Komunikaty o stanie (AA)"
+  },
+  "formularze": [
+    {
+      "plik": "01-poprawny-kontakt.html",
+      "stan": "po_wyslaniu",
+      "bez_problemow": true,
+      "oczekiwane": [],
+      "uwagi": "Wzorzec: podsumowanie z role=alert i linkami do pól, aria-invalid, aria-describedby, sugestie poprawki."
+    },
+    {
+      "plik": "02-blad-tylko-kolorem.html",
+      "stan": "po_wyslaniu",
+      "bez_problemow": false,
+      "oczekiwane": [
+        {
+          "kryterium": "3.3.1",
+          "pole": "#nl-email",
+          "problem": "błędne pole bez tekstu komunikatu i bez aria-invalid",
+          "wykrywa": "reguly"
+        },
+        {
+          "kryterium": "1.4.1",
+          "pole": "#nl-email",
+          "problem": "błąd sygnalizowany tylko czerwoną ramką",
+          "wykrywa": "reguly"
+        },
+        {
+          "kryterium": "3.3.1",
+          "pole": "#nl-zgoda",
+          "problem": "wymagana zgoda oznaczona tylko kolorem",
+          "wykrywa": "reguly"
+        }
+      ]
+    },
+    {
+      "plik": "03-komunikat-niepowiazany.html",
+      "stan": "po_wyslaniu",
+      "bez_problemow": false,
+      "oczekiwane": [
+        {
+          "kryterium": "3.3.1",
+          "pole": "#telefon",
+          "problem": "ogólny komunikat „Wystąpił błąd” nie wskazuje pola",
+          "wykrywa": "reguly"
+        },
+        {
+          "kryterium": "3.3.3",
+          "pole": "#telefon",
+          "problem": "brak sugestii poprawnego numeru telefonu",
+          "wykrywa": "ai"
+        },
+        {
+          "kryterium": "1.3.1",
+          "pole": "#telefon",
+          "problem": "znak „*” obok pola niepowiązany z polem (brak aria-describedby)",
+          "wykrywa": "reguly"
+        }
+      ]
+    },
+    {
+      "plik": "04-placeholder-zamiast-etykiety.html",
+      "stan": "po_wyslaniu",
+      "bez_problemow": false,
+      "oczekiwane": [
+        {
+          "kryterium": "4.1.2",
+          "pole": "#rez-nazwisko",
+          "problem": "pole bez etykiety – tylko placeholder",
+          "wykrywa": "axe"
+        },
+        {
+          "kryterium": "4.1.2",
+          "pole": "#rez-data",
+          "problem": "pole bez etykiety; komunikat błędu w placeholderze",
+          "wykrywa": "axe"
+        },
+        {
+          "kryterium": "4.1.2",
+          "pole": "#rez-osoby",
+          "problem": "pole bez etykiety – tylko placeholder",
+          "wykrywa": "axe"
+        },
+        {
+          "kryterium": "3.3.2",
+          "pole": "#rez-data",
+          "problem": "pola wymagane nieoznaczone tekstem, brak instrukcji formatu daty",
+          "wykrywa": "reguly"
+        }
+      ]
+    },
+    {
+      "plik": "05-ogolny-komunikat.html",
+      "stan": "po_wyslaniu",
+      "bez_problemow": false,
+      "oczekiwane": [
+        {
+          "kryterium": "3.3.3",
+          "pole": "#pesel",
+          "problem": "„Nieprawidłowa wartość” bez informacji, że PESEL ma 11 cyfr",
+          "wykrywa": "ai"
+        },
+        {
+          "kryterium": "3.3.3",
+          "pole": "#kod",
+          "problem": "„Błąd.” bez podpowiedzi formatu kodu pocztowego 00-000",
+          "wykrywa": "ai"
+        }
+      ]
+    },
+    {
+      "plik": "06-komunikat-bez-ogloszenia.html",
+      "stan": "interaktywny",
+      "akcja": "kliknij #wyslij przy pustych polach",
+      "bez_problemow": false,
+      "oczekiwane": [
+        {
+          "kryterium": "4.1.3",
+          "pole": "#bledy",
+          "problem": "komunikaty dopisane skryptem bez role=alert/aria-live i bez przeniesienia fokusu",
+          "wykrywa": "reguly"
+        },
+        {
+          "kryterium": "3.3.1",
+          "pole": "#dziecko",
+          "problem": "po wysłaniu pole bez aria-invalid i bez powiązania z komunikatem",
+          "wykrywa": "reguly"
+        }
+      ]
+    },
+    {
+      "plik": "07-komunikaty-po-angielsku.html",
+      "stan": "po_wyslaniu",
+      "bez_problemow": false,
+      "oczekiwane": [
+        {
+          "kryterium": "3.1.2",
+          "pole": "#uw-email-blad",
+          "problem": "komunikat po angielsku bez atrybutu lang na stronie po polsku",
+          "wykrywa": "ai"
+        },
+        {
+          "kryterium": "3.3.3",
+          "pole": "#uw-tresc-blad",
+          "problem": "komunikat w języku innym niż strona – do weryfikacji",
+          "wykrywa": "ai"
+        }
+      ]
+    },
+    {
+      "plik": "08-platnosc-bez-potwierdzenia.html",
+      "stan": "po_wyslaniu",
+      "bez_problemow": false,
+      "oczekiwane": [
+        {
+          "kryterium": "3.3.4",
+          "pole": "form",
+          "problem": "płatność wysyłana jednym kliknięciem, bez podsumowania i potwierdzenia",
+          "wykrywa": "reczne"
+        }
+      ]
+    }
+  ]
+}

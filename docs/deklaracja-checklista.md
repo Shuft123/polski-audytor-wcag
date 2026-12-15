@@ -21,6 +21,7 @@ Uwaga: część stron ma deklaracje według starszej wersji warunków (2019/2020
 | A2 | Link do deklaracji jest łatwo dostępny z każdego miejsca nawigacji, np. w stopce | art. 10, warunki tech. | Kandydat w `<footer>` / `role=contentinfo` / klasa „footer/stopka”; ostrzeżenie, gdy deklaracja jest tylko pod typowym adresem |
 | A3 | Deklaracja jest stroną HTML, nie PDF/DOCX | warunki tech. | Typ odpowiedzi i rozszerzenie adresu |
 | A4 | Deklaracja sama jest dostępna cyfrowo (nawet gdy strona nie jest) | warunki tech. | axe-core na stronie deklaracji (moduł osoby 2) |
+| A6 | Deklaracja dotyczy tej strony, na której jest podlinkowana (np. nie deklaracja BIP zamiast deklaracji strony głównej) | art. 10 | Host z `a11y-url` = host sprawdzanej witryny (walidator v2) |
 | A5 | *(dobra praktyka)* meta tag `<meta name="deklaracja-dostępności" content="URL">` na podstronach | warunki tech. | Parser meta tagu – najpewniejszy sygnał |
 
 ## B. Identyfikatory `a11y-*` (wersja 2.0)
@@ -93,7 +94,7 @@ Sklepy nie są podmiotami publicznymi, więc nie muszą mieć deklaracji w rozum
 ## Co sprawdza już kod (sprint 1/2), a co zostaje na F18
 
 - **Gotowe:** A1, A2, A5 (wyszukiwanie + meta tag).
-- **F18 v1 (sprint 2, `walidacja.py`):** B w całości (obecność z warunkami, unikalność, `section`, przestarzałe i niepoprawne identyfikatory), C1–C13, A3. Opis kodów: [deklaracja.md](deklaracja.md#walidator-v1-f18-sprint-2).
-- **F18 (sprint 3–4):** D1–D2, D4–D5, D7–D8, A4.
-- **„Do weryfikacji” / AI:** D3, D6, D9, D10 (treść opisowa).
+- **F18 v1 (sprint 2, `walidacja.py`):** B w całości (obecność z warunkami, unikalność, `section`, przestarzałe i niepoprawne identyfikatory), C1–C13, A3. Opis kodów: [deklaracja.md](deklaracja.md#walidator-f18).
+- **F18 v2 (sprint 3, `walidacja.py` + krok skanu):** D1–D11 (D6, D8 terminy/prawa, D9, D10 jako ostrzeżenia „do weryfikacji”), A4 (axe-core strony deklaracji), A6, PDF (A3 w wyszukiwaniu – stan `dokument`), deklaracje w BIP.
+- **„Do weryfikacji” / AI:** pełna ocena treści opisowej D6, D9, D10.
 - **F19 (sprint 8):** D3 vs wyniki skanu (deklaruje zgodność, a skan znajduje błędy).

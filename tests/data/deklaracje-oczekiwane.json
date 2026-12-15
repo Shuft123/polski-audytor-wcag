@@ -1,6 +1,6 @@
 {
-  "opis": "Oczekiwane wyniki wykrywania (F17) i walidacji v1 (F18) deklaracji dostępności – sprint 2, osoba 5. Ścieżki względem tests/data/. Sprawdzane w tests/deklaracja/test_oczekiwane.py (bez sieci). Walidacja na dzień `data_walidacji` (od daty zależy wymóg corocznego przeglądu). Kody sprawdzeń: docs/deklaracja.md, sekcja „Walidator v1”.",
-  "data_walidacji": "2026-11-29",
+  "opis": "Oczekiwane wyniki wykrywania (F17) i walidacji (F18 v2) deklaracji dostępności – sprint 2 i 3, osoba 5. Ścieżki względem tests/data/. Sprawdzane w tests/deklaracja/test_oczekiwane.py i test_witryny_gmin.py (bez sieci). Walidacja na dzień `data_walidacji` (od daty zależy wymóg corocznego przeglądu, D5). Kody sprawdzeń: docs/deklaracja.md, sekcja „Walidator”. `strony` – pojedyncze strony (migawki i pliki), `witryny_gmin` – lokalne małe witryny do trybu „witryna”.",
+  "data_walidacji": "2026-12-15",
   "strony": [
     {
       "nazwa": "pb.edu.pl",
@@ -16,8 +16,10 @@
         "bledy": [],
         "ostrzezenia": []
       },
-      "uwagi": "Struktura zgodna z warunkami 2.0 (sprawdzone ręcznie: wszystkie śródtytuły, section przy procedurze, architekturze i komunikacji). Własne identyfikatory CMS a11y-procedura-* – tylko informacja (B6).",
-      "zrodlo": "migawki 03.11.2026 i 26.11.2026"
+      "uwagi": "Struktura i treść zgodne z warunkami 2.0 (sprawdzone ręcznie: śródtytuły, section, daty w <time>, przegląd 14.03.2026, link do RPO; terminy 7 dni i 2 miesiące w sekcji „Informacje zwrotne”). Własne identyfikatory CMS a11y-procedura-* – tylko informacja (B6).",
+      "zrodlo": "migawki 03.11.2026 i 26.11.2026",
+      "adres_witryny": "https://pb.edu.pl/",
+      "adres_deklaracji": null
     },
     {
       "nazwa": "wasilkow.pl",
@@ -30,12 +32,36 @@
         "ocena": "niezgodna",
         "struktura": "przestarzala",
         "stan_zgodnosci": "czesciowo_zgodna",
-        "bledy": ["B1 a11y-wstep", "B1 a11y-zakres", "B1 a11y-data-przeglad", "B1 a11y-komunikacja",
-                  "B3 a11y-procedura", "B3 a11y-architektura", "C2", "C3", "C4", "C8", "C9", "C12"],
-        "ostrzezenia": ["B4", "C11"]
+        "bledy": [
+          "B1 a11y-wstep",
+          "B1 a11y-zakres",
+          "B1 a11y-data-przeglad",
+          "B1 a11y-komunikacja",
+          "B3 a11y-procedura",
+          "B3 a11y-architektura",
+          "C2",
+          "C3",
+          "C4",
+          "C8",
+          "C9",
+          "C12",
+          "D1",
+          "D2",
+          "D4 a11y-data-publikacja",
+          "D4 a11y-data-aktualizacja",
+          "D4 a11y-data-sporzadzenie",
+          "D5"
+        ],
+        "ostrzezenia": [
+          "B4",
+          "C11",
+          "D7 a11y-email"
+        ]
       },
-      "uwagi": "Deklaracja wg starego wzoru (a11y-osoba, nagłówki „Oświadczenie – status…”, „Skargi i odwołania”, „Przygotowanie deklaracji”); sporządzona 20.08.2020, bez daty przeglądu; sekcje na h2 zamiast section.",
-      "zrodlo": "migawki 03.11.2026 i 26.11.2026"
+      "uwagi": "Deklaracja wg starego wzoru (a11y-osoba, „Oświadczenie – status…”, „Skargi i odwołania”); brak formuł wstępu i stanu (D1, D2), daty w <p> zamiast <time> (D4), sporządzona 20.08.2020 bez przeglądu (D5), e-mail zapisany jako „(at)” (D7 – ostrzeżenie); link do RPO jest, ale poza sekcją procedury. Mała gmina – kandydat do testu trybu „witryna” na prawdziwej stronie.",
+      "zrodlo": "migawki 03.11.2026 i 26.11.2026",
+      "adres_witryny": "https://www.wasilkow.pl/",
+      "adres_deklaracji": null
     },
     {
       "nazwa": "bialystok.pl",
@@ -46,7 +72,9 @@
       "strona_deklaracji": null,
       "walidacja": null,
       "uwagi": "Walidacja – po dodaniu migawki bialystok-pl_deklaracja (strony-testowe-podstrony.txt).",
-      "zrodlo": "migawka 03.11.2026"
+      "zrodlo": "migawka 03.11.2026",
+      "adres_deklaracji": null,
+      "adres_witryny": null
     },
     {
       "nazwa": "gov.pl",
@@ -57,7 +85,9 @@
       "strona_deklaracji": null,
       "walidacja": null,
       "uwagi": "Walidacja – po dodaniu migawki gov-pl_deklaracja (strony-testowe-podstrony.txt).",
-      "zrodlo": "migawka 03.11.2026"
+      "zrodlo": "migawka 03.11.2026",
+      "adres_deklaracji": null,
+      "adres_witryny": null
     },
     {
       "nazwa": "x-kom.pl",
@@ -68,7 +98,9 @@
       "strona_deklaracji": null,
       "walidacja": null,
       "uwagi": "Podmiot prywatny (PAD) – walidator nie ocenia go według warunków dla podmiotów publicznych (checklista, sekcja F).",
-      "zrodlo": "migawka 03.11.2026"
+      "zrodlo": "migawka 03.11.2026",
+      "adres_deklaracji": null,
+      "adres_witryny": null
     },
     {
       "nazwa": "wzorcowa deklaracja 2.0 (wymyślona gmina)",
@@ -82,8 +114,10 @@
         "bledy": [],
         "ostrzezenia": []
       },
-      "uwagi": "Zbudowana według warunków technicznych 2.0 – punkt odniesienia; menu i stopka z własnymi nagłówkami nie mogą psuć wyniku.",
-      "zrodlo": "plik testowy"
+      "uwagi": "Zbudowana według warunków technicznych 2.0 – punkt odniesienia (A, B, C i D bez uwag); menu i stopka z własnymi nagłówkami nie mogą psuć wyniku.",
+      "zrodlo": "plik testowy",
+      "adres_deklaracji": "https://gmina-przykladowa.example.pl/deklaracja-dostepnosci",
+      "adres_witryny": "https://gmina-przykladowa.example.pl/"
     },
     {
       "nazwa": "deklaracja wg warunków 2019/2020 (wymyślony powiat)",
@@ -94,12 +128,38 @@
         "ocena": "niezgodna",
         "struktura": "przestarzala",
         "stan_zgodnosci": "zgodna",
-        "bledy": ["B1 a11y-zakres", "B1 a11y-data-przeglad", "B1 a11y-komunikacja", "B3 a11y-procedura",
-                  "B3 a11y-aplikacje", "B3 a11y-architektura", "C2", "C4", "C8", "C9", "C12"],
-        "ostrzezenia": ["B4", "C10", "C11"]
+        "bledy": [
+          "B1 a11y-zakres",
+          "B1 a11y-data-przeglad",
+          "B1 a11y-komunikacja",
+          "B3 a11y-procedura",
+          "B3 a11y-aplikacje",
+          "B3 a11y-architektura",
+          "C2",
+          "C4",
+          "C8",
+          "C9",
+          "C12",
+          "D2",
+          "D4 a11y-data-publikacja",
+          "D4 a11y-data-aktualizacja",
+          "D4 a11y-data-sporzadzenie",
+          "D5",
+          "D8 rpo"
+        ],
+        "ostrzezenia": [
+          "B4",
+          "C10",
+          "C11",
+          "D8 terminy",
+          "D8 prawa",
+          "D9"
+        ]
       },
-      "uwagi": "Rozpoznana jako „nieaktualna struktura”, a nie brak deklaracji.",
-      "zrodlo": "plik testowy"
+      "uwagi": "Rozpoznana jako „nieaktualna struktura”, a nie brak deklaracji; stara formuła stanu, daty w <span>, brak przeglądu i linku do RPO.",
+      "zrodlo": "plik testowy",
+      "adres_deklaracji": null,
+      "adres_witryny": null
     },
     {
       "nazwa": "typowe błędy struktury (wymyślona szkoła)",
@@ -110,12 +170,29 @@
         "ocena": "niezgodna",
         "struktura": "2.0",
         "stan_zgodnosci": "niezgodna",
-        "bledy": ["B1 a11y-ocena", "B1 a11y-data-przeglad", "B1 a11y-komunikacja", "B2", "B3 a11y-procedura",
-                  "B5", "C3", "C4", "C13"],
-        "ostrzezenia": []
+        "bledy": [
+          "B1 a11y-ocena",
+          "B1 a11y-data-przeglad",
+          "B1 a11y-komunikacja",
+          "B2",
+          "B3 a11y-procedura",
+          "B5",
+          "C3",
+          "C4",
+          "C13",
+          "D5",
+          "D8 rpo"
+        ],
+        "ostrzezenia": [
+          "D8 terminy",
+          "D8 prawa",
+          "D9"
+        ]
       },
-      "uwagi": "Każdy błąd z osobna: nadmierne koszty bez a11y-ocena, brak przeglądu, zły identyfikator komunikacji, powtórzony a11y-email, procedura na div, polskie znaki w id, brak „Niedostępnych treści”, „Przygotowanie deklaracji” zamiast wzoru, przeskok h2 -> h4.",
-      "zrodlo": "plik testowy"
+      "uwagi": "Każdy błąd z osobna: nadmierne koszty bez a11y-ocena, brak przeglądu (B1, D5), zły identyfikator komunikacji, powtórzony a11y-email, procedura na div, polskie znaki w id, brak „Niedostępnych treści”, „Przygotowanie deklaracji” zamiast wzoru, przeskok h2 -> h4, brak linku do RPO.",
+      "zrodlo": "plik testowy",
+      "adres_deklaracji": null,
+      "adres_witryny": null
     },
     {
       "nazwa": "informacja o dostępności sklepu – PAD (wymyślony sklep)",
@@ -128,7 +205,172 @@
         "stan_zgodnosci": null
       },
       "uwagi": "Sam walidator zgłasza brak identyfikatorów; w przebiegu skanu (stan „bez_a11y”) walidacji nie wykonujemy.",
-      "zrodlo": "plik testowy"
+      "zrodlo": "plik testowy",
+      "adres_deklaracji": null,
+      "adres_witryny": null
+    },
+    {
+      "nazwa": "deklaracja BIP podpięta pod stronę główną (wymyślona gmina)",
+      "typ": "wzorzec",
+      "strona_glowna": null,
+      "strona_deklaracji": "deklaracje/bip-deklaracja.html",
+      "adres_deklaracji": "https://bip.gmina-przykladowa.example.pl/deklaracja-dostepnosci",
+      "adres_witryny": "https://gmina-przykladowa.example.pl/",
+      "walidacja": {
+        "ocena": "niezgodna",
+        "struktura": "2.0",
+        "stan_zgodnosci": "czesciowo_zgodna",
+        "bledy": [
+          "A6"
+        ],
+        "ostrzezenia": []
+      },
+      "uwagi": "Poprawna deklaracja, ale dotyczy BIP (a11y-url), a link do niej jest na stronie głównej gminy – strona główna nie ma własnej deklaracji (art. 10).",
+      "zrodlo": "plik testowy (sprint 3)"
+    },
+    {
+      "nazwa": "poprawna struktura, błędna treść (wymyślony ośrodek kultury)",
+      "typ": "wzorzec",
+      "strona_glowna": null,
+      "strona_deklaracji": "deklaracje/nieaktualna-tresc.html",
+      "adres_deklaracji": "https://gok.example.pl/deklaracja-dostepnosci",
+      "adres_witryny": "https://gok.example.pl/",
+      "walidacja": {
+        "ocena": "niezgodna",
+        "struktura": "2.0",
+        "stan_zgodnosci": "czesciowo_zgodna",
+        "bledy": [
+          "D2",
+          "D3",
+          "D4 a11y-data-aktualizacja",
+          "D4 a11y-data-sporzadzenie",
+          "D4 kolejnosc",
+          "D5",
+          "D7 a11y-email",
+          "D7 a11y-telefon",
+          "D8 rpo"
+        ],
+        "ostrzezenia": [
+          "D10"
+        ]
+      },
+      "uwagi": "Identyfikatory i śródtytuły bez zarzutu (B, C), błędy tylko w treści: stan bez formuły, pusta lista niezgodności, daty (tekst ≠ datetime, 2021-13-01, aktualizacja przed publikacją), przegląd z 2024 r., e-mail i telefon, RPO bez linku, brak PJM.",
+      "zrodlo": "plik testowy (sprint 3)"
+    },
+    {
+      "nazwa": "deklaracja w pliku PDF (wymyślona gmina)",
+      "typ": "wzorzec",
+      "strona_glowna": null,
+      "strona_deklaracji": "deklaracje/deklaracja-pdf.pdf",
+      "adres_deklaracji": "https://gmina-przykladowa.example.pl/pliki/deklaracja-dostepnosci.pdf",
+      "adres_witryny": "https://gmina-przykladowa.example.pl/",
+      "walidacja": {
+        "ocena": "niezgodna",
+        "struktura": "dokument",
+        "stan_zgodnosci": null,
+        "bledy": [
+          "A3"
+        ],
+        "ostrzezenia": []
+      },
+      "uwagi": "Deklaracja jako PDF zamiast strony HTML – niezgodna z warunkami technicznymi (A3); struktury i treści nie da się sprawdzić.",
+      "zrodlo": "plik testowy (sprint 3)"
+    }
+  ],
+  "witryny_gmin": [
+    {
+      "nazwa": "Gmina Lipowo",
+      "folder": "witryny/gmina-lipowo",
+      "opis": "Wszystko poprawnie: deklaracja HTML według warunków 2.0 w stopce, mapa witryny, robots.txt blokuje panel redakcji, jeden dokument PDF.",
+      "odkrywanie": {
+        "podstrony": [
+          "/",
+          "/aktualnosci.html",
+          "/urzad/kontakt.html",
+          "/urzad/godziny.html",
+          "/dla-mieszkanca.html",
+          "/deklaracja-dostepnosci.html",
+          "/archiwum.html"
+        ],
+        "dokumenty": [
+          "/pliki/plan-zagospodarowania.pdf"
+        ],
+        "zablokowane_robots": 1,
+        "z_sitemap": 1
+      },
+      "deklaracja": {
+        "sciezka": "/deklaracja-dostepnosci.html",
+        "inna_domena": false,
+        "metoda": "link",
+        "status": "zweryfikowana"
+      },
+      "walidacja": {
+        "ocena": "zgodna",
+        "struktura": "2.0",
+        "bledy": [],
+        "ostrzezenia": []
+      }
+    },
+    {
+      "nazwa": "Gmina Brzozowo",
+      "folder": "witryny/gmina-brzozowo",
+      "opis": "Deklaracja tylko jako plik PDF podlinkowany w stopce – status „dokument”, niezgodna (A3).",
+      "odkrywanie": {
+        "podstrony": [
+          "/",
+          "/aktualnosci.html",
+          "/kontakt.html",
+          "/urzad.html"
+        ],
+        "dokumenty": [
+          "/pliki/deklaracja-dostepnosci.pdf"
+        ],
+        "zablokowane_robots": 0,
+        "z_sitemap": 0
+      },
+      "deklaracja": {
+        "sciezka": "/pliki/deklaracja-dostepnosci.pdf",
+        "inna_domena": false,
+        "metoda": "link",
+        "status": "dokument"
+      },
+      "walidacja": {
+        "ocena": "niezgodna",
+        "struktura": "dokument",
+        "bledy": [
+          "A3"
+        ],
+        "ostrzezenia": []
+      }
+    },
+    {
+      "nazwa": "Gmina Klonowo",
+      "folder": "witryny/gmina-klonowo",
+      "opis": "BIP na innej domenie (localhost zamiast 127.0.0.1); w stopce strony głównej link do deklaracji BIP, która dotyczy BIP, a nie strony głównej (A6).",
+      "odkrywanie": {
+        "podstrony": [
+          "/",
+          "/aktualnosci.html",
+          "/kontakt.html"
+        ],
+        "dokumenty": [],
+        "zablokowane_robots": 0,
+        "z_sitemap": 0
+      },
+      "deklaracja": {
+        "sciezka": "/bip/deklaracja-dostepnosci.html",
+        "inna_domena": true,
+        "metoda": "link",
+        "status": "zweryfikowana"
+      },
+      "walidacja": {
+        "ocena": "niezgodna",
+        "struktura": "2.0",
+        "bledy": [
+          "A6"
+        ],
+        "ostrzezenia": []
+      }
     }
   ]
 }

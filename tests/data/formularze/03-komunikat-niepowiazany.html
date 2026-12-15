@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- Jeden ogólny komunikat nad formularzem, bez wskazania pola; komunikaty nie są powiązane z polami (brak aria-describedby i aria-invalid). Oczekiwane: 3.3.1 (nie wiadomo, które pole jest błędne), 3.3.3 (brak sugestii), 1.3.1 (komunikat niepowiązany z polem). -->
+<html lang="pl">
+<head><meta charset="utf-8"><title>Zgłoszenie awarii oświetlenia – Gmina Przykładowa</title>
+<style>
+  body { font-family: sans-serif; max-width: 40rem; margin: 2rem auto; }
+  label { display: block; margin-top: 1rem; }
+  .blad-pola { border: 2px solid #d00; }
+  .komunikat { color: #a00000; }
+</style></head>
+<body>
+<main>
+<h1>Zgłoszenie awarii oświetlenia</h1>
+<p class="komunikat">Wystąpił błąd. Sprawdź formularz.</p>
+<form action="/awaria" method="post" novalidate>
+  <label for="ulica">Ulica i numer słupa</label>
+  <input id="ulica" name="ulica" value="Lipowa">
+  <label for="telefon">Telefon do kontaktu</label>
+  <input id="telefon" name="telefon" type="tel" value="12">
+  <span class="komunikat">*</span>
+  <button type="submit">Zgłoś</button>
+</form>
+</main>
+</body>
+</html>
