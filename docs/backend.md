@@ -19,8 +19,14 @@ flowchart LR
 ```
 
 Stan skanu jest w tabeli `skan` (nie w Celery): `oczekuje` → `w_trakcie` → `zakonczony` albo `blad`
-(z `opis_bledu`). Sprint 1 skanuje jedną stronę – `url_startowy`. Wiele podstron (F1) i pełna kolejka
-(F4, ponawianie, limity) – sprint 3, w tym samym zadaniu workera (`src/audytor/worker/zadania.py`).
+(z `opis_bledu`). Dwa tryby (pole `tryb` w `POST /skany`):
+
+- **`lista`** (domyślny, sprint 2) – strona startowa + podane `podstrony`, cały skan w jednym zadaniu
+  `audytor.skanuj_strone` (`src/audytor/worker/zadania.py`);
+- **`witryna`** (sprint 3) – crawler sam odkrywa podstrony, a skan idzie łańcuchem zadań z ponawianiem:
+  `odkryj_podstrony` → `skanuj_paczke` (po 5 podstron) → … → `zakoncz_skan` (`src/audytor/worker/kolejka.py`,
+  opis w [kolejka.md](kolejka.md)). API wysyła zawsze `audytor.skanuj_strone`, a worker przekazuje skan witryny
+  do łańcucha.
 
 Od sprintu 2 worker po podstronach sprawdza też **deklarację dostępności** witryny (wyszukanie F17 + walidator F18 v1)
 i zapisuje wynik w tabeli `wynik_deklaracji` – opis: [deklaracja.md](deklaracja.md#deklaracja-w-przebiegu-skanu-sprint-2).
@@ -33,13 +39,22 @@ Pełny opis z przykładami: http://localhost:8000/docs (Swagger) albo `/openapi.
 | Metoda i ścieżka | Odpowiedź | Opis |
 |---|---|---|
 | `GET /health` | 200 / 503 | `{"status", "wersja", "baza", "kolejka"}`. 503, gdy baza lub Redis nie działa albo brak tabel (wtedy `baza` podpowiada `alembic upgrade head`). |
-| `POST /skany` | 202 | Body: `{"url": "https://...", "podstrony": [...], "max_podstron": 20, "pomin_kroki": [], "parametry": {}}` – wszystko poza `url` opcjonalne. Adresy normalizowane jak w crawlerze; nie-HTTP(S), `max_podstron` spoza 1–50 albo nieznany krok (`alt`, `linki`, `fokus`, `deklaracja`) → 422. Podstrony z innej witryny i ponad limit są pomijane – lista w polu `uwagi`. Odpowiedź: skan ze statusem `oczekuje`, nagłówek `Location`. Gdy Redis nie działa → 503, a skan dostaje status `blad`. |
+| `POST /skany` | 202 | Body: `{"url": "https://...", "tryb": "lista", "podstrony": [...], "max_podstron": 20, "glebokosc": 2, "pomin_kroki": [], "parametry": {}}` – wszystko poza `url` opcjonalne. `tryb: "witryna"` – podstrony odkrywa crawler (do `glebokosc` 0–5 kliknięć od startowej, najwyżej `max_podstron`); podanie wtedy `podstrony` → 422. Adresy normalizowane jak w crawlerze; nie-HTTP(S), `max_podstron` spoza 1–50 albo nieznany krok (`alt`, `linki`, `fokus`, `deklaracja`) → 422. Podstrony z innej witryny i ponad limit są pomijane – lista w polu `uwagi`. Odpowiedź: skan ze statusem `oczekuje`, nagłówek `Location`. Gdy Redis nie działa → 503, a skan dostaje status `blad`. |
 | `GET /skany?limit=20` | 200 | Ostatnie skany, od najnowszego. |
-| `GET /skany/{id}` | 200 / 404 | Status skanu, czasy (UTC), `opis_bledu`, postęp: `planowane_podstrony` / `liczba_podstron` (przetworzone) / `podstrony_z_bledem`, `liczba_problemow`, `uwagi`. |
-| `GET /skany/{id}/podstrony` | 200 / 404 | Skrót podstron (id, url, `blad`, liczba problemów, `test_fokusu`) ze ścieżkami do `zrzut` i `mapa_fokusu` – lista rośnie w trakcie skanu. |
-| `GET /skany/{id}/wyniki` | 200 / 404 | `{"skan", "podstrony": [...], "deklaracja"}` – podstrony w formacie `WynikStrony` (kontrakt, sekcja 2) plus `id`, `fokus` (wynik testu fokusu albo `null`) i `zrzut`; `deklaracja` – wynik wyszukania i walidacji deklaracji witryny (`null`, dopóki skan trwa albo krok nie działa). |
+| `GET /skany/{id}` | 200 / 404 | Status skanu, czasy (UTC), `opis_bledu`, `tryb`, `etap` (`oczekuje` → `odkrywanie` → `skanowanie` → `zakonczenie` → `koniec`), postęp: `planowane_podstrony` (w trybie `witryna` – odkryte) / `liczba_podstron` (przetworzone) / `podstrony_z_bledem`, `liczba_problemow`, `dokumenty` (linki do PDF/DOC znalezione w witrynie), `uwagi` (pominięte adresy; w trybie `witryna` – przekierowanie startowej, limit czasu odkrywania, robots.txt). |
+| `GET /skany/{id}/podstrony` | 200 / 404 | Skrót podstron (id, url, `status`: oczekuje / w_trakcie / gotowa / blad, `blad`, liczba problemów, `test_fokusu`) ze ścieżkami do `zrzut` i `mapa_fokusu` – lista rośnie w trakcie skanu. |
+| `GET /skany/{id}/wyniki` | 200 / 404 | `{"skan", "podstrony": [...], "deklaracja", "podsumowanie"}` – podstrony w formacie `WynikStrony` (kontrakt, sekcja 2) plus `id`, `fokus` (wynik testu fokusu albo `null`) i `zrzut`; `deklaracja` – wynik wyszukania i walidacji deklaracji witryny (`null`, dopóki skan trwa albo krok nie działa). |
+| `GET /skany/{id}/raport.pdf` | 200 / 404 / 409 / 503 | Raport PDF (PDF/UA-1, WeasyPrint) z danych `/wyniki`: podsumowanie, deklaracja, problemy z szablonu strony, podstrony z problemami, dokumenty. 409, dopóki skan trwa. Szkielet – sprint 3 (`src/audytor/raport/`). |
 | `GET /skany/{id}/podstrony/{pid}/zrzut` | 200 / 404 | Zrzut ekranu podstrony z migawki (JPEG/PNG) – podgląd w dashboardzie i raporcie. |
 | `GET /skany/{id}/podstrony/{pid}/mapa-fokusu` | 200 / 404 | Mapa kolejności fokusu (PNG), gdy test fokusu ją zapisał. |
+
+Przykład – skan witryny (crawler odkrywa do 20 podstron, 2 kliknięcia od startowej), potem raport:
+
+```
+curl -X POST http://localhost:8000/skany -H "Content-Type: application/json" -d "{\"url\": \"https://www.wasilkow.pl/\", \"tryb\": \"witryna\", \"glebokosc\": 2, \"max_podstron\": 20}"
+curl http://localhost:8000/skany/1            # etap, liczba_podstron / planowane_podstrony
+curl -o raport.pdf http://localhost:8000/skany/1/raport.pdf
+```
 
 Przykład – skan trzech podstron bez testu fokusu:
 
@@ -59,6 +74,7 @@ Czyta je `src/audytor/ustawienia.py` (API, worker, Alembic). Wzór: `.env.exampl
 | `AUDYTOR_PRZEGLADARKA` | (puste) | `chrome` / `msedge` – przeglądarka z systemu zamiast Chromium z Playwrighta. |
 | `AUDYTOR_TIMEOUT_S` | `30` | Limit wczytania strony. |
 | `AUDYTOR_OPOZNIENIE_S` | `1` | Pauza między podstronami tej samej witryny w jednym skanie (albo Crawl-delay z robots.txt, jeśli większy). |
+| `AUDYTOR_ODKRYWANIE_S` | `120` | Tryb `witryna`: limit czasu odkrywania podstron. Zadanie odkrywania ma limit Celery o 60 s większy (crawler może przekroczyć budżet o wczytanie jednej strony). |
 
 ## Praca bez Dockera
 
@@ -128,7 +144,7 @@ Przy każdym PR do `main` i po merge'u:
 | `lint` | `ruff check .` (reguły E, F, W; linia do 120 znaków – `pyproject.toml`). |
 | `testy` | `pytest` z zainstalowanym Chromium – także testy `browser` (lokalny serwer HTTP, bez internetu). |
 | `migracje (PostgreSQL)` | `alembic upgrade head`, `alembic check`, downgrade i ponowny upgrade na prawdziwym PostgreSQL. |
-| `docker-compose (skan przez API)` | Buduje obraz, startuje całość, sprawdza `/health` i wykonuje skan `https://example.com/` przez API. |
+| `docker-compose (skan przez API)` | Buduje obraz, startuje całość, sprawdza `/health`, wykonuje skan `https://example.com/` przez API w trybie `lista` i `witryna` i pobiera raport PDF. |
 
 ## Znane ograniczenia (sprint 1)
 
