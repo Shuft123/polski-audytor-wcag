@@ -320,3 +320,17 @@ def test_main_reason_skips_browser_notes():
     assert not result.found
     assert any("przeglądarką" in w for w in result.warnings)
     assert main_reason(result).startswith("Nie znaleziono linku")
+
+
+@pytest.mark.parametrize("url, body, dokument", [
+    ("https://gmina.pl/deklaracja.pdf", "", True),
+    ("https://gmina.pl/Deklaracja.DOCX", "", True),
+    ("https://gmina.pl/pobierz?id=5", "%PDF-1.7\n…", True),
+    ("https://gmina.pl/pobierz?id=6", "PK\x03\x04word/document.xml", True),
+    ("https://gmina.pl/deklaracja-dostepnosci", "<!doctype html><h1>Deklaracja</h1>", False),
+    ("https://gmina.pl/pdf-a-dostepnosc", "<html>o formacie PDF</html>", False),
+])
+def test_is_document(url, body, dokument):
+    from audytor.deklaracja.wyszukiwanie import is_document
+
+    assert is_document(url, body) is dokument

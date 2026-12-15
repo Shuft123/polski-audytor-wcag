@@ -101,7 +101,7 @@ erDiagram
 | `podstrona` | Jedna podstrona w skanie – odkryta albo już sprawdzona. | Odpowiada plikowi `wynik.json` bez listy problemów. `url` = `final_url` z migawki. `blad` (sprint 2) – podstrony nie udało się sprawdzić (robots.txt, timeout); wtedy nie ma problemów. Sprint 3: `status` (niżej), `glebokosc` i `znaleziono_na` – skąd crawler wziął adres; u odkrytych, jeszcze nie sprawdzonych `sprawdzono` jest puste. |
 | `problem` | Jeden wykryty problem (axe, AI albo heurystyka). | Pola 1:1 z `Problem` z kontraktu (sekcja 2). `klucz` = pole `id` z `wynik.json`. |
 | `wynik_fokusu` | Pełny wynik testu fokusu podstrony (F8, osoba 4). | Sprint 2. 1:1 z podstroną. Problemy z testu są **też** w tabeli `problem` (`zrodlo = "heurystyka"`); tu zostają kroki Tab i podsumowanie – do mapy fokusu w raporcie. |
-| `wynik_deklaracji` | Wynik wyszukania (F17) i walidacji (F18) deklaracji dostępności (osoba 5). | Sprint 2. 1:1 ze skanem – deklaracja dotyczy witryny, nie podstrony. `walidacja` – wynik walidatora v1 (`WynikWalidacji.to_dict()`, opis w [deklaracja.md](deklaracja.md#walidator-v1-f18-sprint-2)) albo `{"wykonano": false, "powod": …}`. `status` może mieć też wartość `blad_sprawdzenia` (wyjątek przy sprawdzaniu – skan i tak się kończy). |
+| `wynik_deklaracji` | Wynik wyszukania (F17) i walidacji (F18) deklaracji dostępności (osoba 5). | Sprint 2. 1:1 ze skanem – deklaracja dotyczy witryny, nie podstrony. `walidacja` – wynik walidatora (v2 od sprintu 3; `WynikWalidacji.to_dict()`, opis w [deklaracja.md](deklaracja.md#walidator-f18)) albo `{"wykonano": false, "powod": …}`. `status` może mieć też wartość `dokument` (deklaracja w PDF/DOC, sprint 3) albo `blad_sprawdzenia` (wyjątek przy sprawdzaniu – skan i tak się kończy). |
 
 ## Decyzje projektowe
 

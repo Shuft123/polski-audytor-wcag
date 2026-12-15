@@ -6,7 +6,7 @@ na podstawie art. 12 pkt 7 ustawy z dnia 4 kwietnia 2019 r. o dostępności cyfr
 Opis dla ludzi: docs/deklaracja-checklista.md – oba pliki trzeba zmieniać razem.
 
 Korzystają z niego weryfikacja kandydatów (`wyszukiwanie.py` – strona z deklaracją ma identyfikatory a11y-*)
-i walidator v1 (`walidacja.py` – sekcje B i C checklisty; kody C1–C12 to kolejność w NAGLOWKI).
+i walidator (`walidacja.py` – sekcje A, B, C i D checklisty; kody C1–C12 to kolejność w NAGLOWKI).
 """
 
 from __future__ import annotations

@@ -454,7 +454,9 @@ def api_przyklad(nr: int) -> dict[str, Any]:
         html, url = (sciezka / meta["files"]["dom"]).read_text(encoding="utf-8"), meta["final_url"]
     else:
         html, url = sciezka.read_text(encoding="utf-8"), None
-    wynik = waliduj_deklaracje(html, url, dzis=date.fromisoformat(dane["data_walidacji"]))
+    # Sprint 3 (walidator v2): adres deklaracji i witryny z pliku oczekiwanych wyników – jak w testach (A3, A6).
+    wynik = waliduj_deklaracje(html, s.get("adres_deklaracji") or url, dzis=date.fromisoformat(dane["data_walidacji"]),
+                               adres_witryny=s.get("adres_witryny"))
     return {"przyklad": s, "plik": f"tests/data/{s['strona_deklaracji']}", "data_walidacji": dane["data_walidacji"],
             "wynik": wynik.to_dict(), "zgodny": wynik.ocena == s["walidacja"]["ocena"]}
 

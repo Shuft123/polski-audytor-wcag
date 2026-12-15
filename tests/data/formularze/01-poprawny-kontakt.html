@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- Wzorzec poprawnego formularza w stanie po błędnym wysłaniu: podsumowanie błędów z role=alert i linkami do pól, komunikat przy każdym polu (aria-describedby), aria-invalid, pola wymagane opisane tekstem, sugestie poprawki. Oczekiwany wynik: brak problemów. -->
+<html lang="pl">
+<head><meta charset="utf-8"><title>Formularz kontaktowy – Gmina Przykładowa</title>
+<style>
+  body { font-family: sans-serif; max-width: 40rem; margin: 2rem auto; }
+  label { display: block; margin-top: 1rem; }
+  .blad-pola { border: 2px solid #d00; }
+  .komunikat { color: #a00000; }
+</style></head>
+<body>
+<main>
+<h1>Formularz kontaktowy</h1>
+<div id="podsumowanie-bledow" role="alert" tabindex="-1">
+  <h2>Formularz zawiera 2 błędy</h2>
+  <ul>
+    <li><a href="#email">Adres e-mail: wpisz adres w formacie nazwa@domena.pl</a></li>
+    <li><a href="#tresc">Treść wiadomości: wpisz co najmniej 10 znaków</a></li>
+  </ul>
+</div>
+<form action="/kontakt" method="post" novalidate>
+  <p>Pola oznaczone słowem „wymagane” trzeba wypełnić.</p>
+  <label for="imie">Imię i nazwisko (wymagane)</label>
+  <input id="imie" name="imie" autocomplete="name" required value="Jan Kowalski">
+  <label for="email">Adres e-mail (wymagane)</label>
+  <input id="email" name="email" type="email" autocomplete="email" required aria-invalid="true"
+         aria-describedby="email-blad" class="blad-pola" value="jan.kowalski.pl">
+  <p id="email-blad" class="komunikat">Błąd: adres e-mail musi zawierać znak @, np. jan.kowalski@poczta.pl.</p>
+  <label for="tresc">Treść wiadomości (wymagane, co najmniej 10 znaków)</label>
+  <textarea id="tresc" name="tresc" required aria-invalid="true" aria-describedby="tresc-blad" class="blad-pola">Dzień</textarea>
+  <p id="tresc-blad" class="komunikat">Błąd: treść jest za krótka – wpisz co najmniej 10 znaków (teraz: 5).</p>
+  <button type="submit">Wyślij wiadomość</button>
+</form>
+</main>
+</body>
+</html>

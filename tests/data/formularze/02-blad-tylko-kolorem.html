@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- Błędne pole oznaczone wyłącznie czerwoną ramką – bez tekstu komunikatu i bez aria-invalid. Oczekiwane: 3.3.1 (błąd nie jest opisany tekstem), 1.4.1 (informacja tylko kolorem). -->
+<html lang="pl">
+<head><meta charset="utf-8"><title>Zapis na newsletter – Gmina Przykładowa</title>
+<style>
+  body { font-family: sans-serif; max-width: 40rem; margin: 2rem auto; }
+  label { display: block; margin-top: 1rem; }
+  .blad-pola { border: 2px solid #d00; }
+  .komunikat { color: #a00000; }
+</style></head>
+<body>
+<main>
+<h1>Zapis na newsletter</h1>
+<form action="/newsletter" method="post" novalidate>
+  <label for="nl-email">Adres e-mail</label>
+  <input id="nl-email" name="email" type="email" class="blad-pola" value="jan@">
+  <label for="nl-zgoda"><input id="nl-zgoda" name="zgoda" type="checkbox" class="blad-pola"> Zgadzam się na otrzymywanie wiadomości</label>
+  <button type="submit">Zapisz się</button>
+</form>
+</main>
+</body>
+</html>

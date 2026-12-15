@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- Strona po polsku, a komunikaty błędów po angielsku (domyślne komunikaty wtyczki formularza), bez oznaczenia lang. Oczekiwane: 3.1.2 (język części bez lang), 3.3.3 (komunikat niezrozumiały dla części użytkowników) – do weryfikacji. -->
+<html lang="pl">
+<head><meta charset="utf-8"><title>Formularz zgłoszenia uwag – Gmina Przykładowa</title>
+<style>
+  body { font-family: sans-serif; max-width: 40rem; margin: 2rem auto; }
+  label { display: block; margin-top: 1rem; }
+  .blad-pola { border: 2px solid #d00; }
+  .komunikat { color: #a00000; }
+</style></head>
+<body>
+<main>
+<h1>Formularz zgłoszenia uwag</h1>
+<form action="/uwagi" method="post" novalidate>
+  <label for="uw-email">Adres e-mail (wymagane)</label>
+  <input id="uw-email" name="email" type="email" required aria-invalid="true" aria-describedby="uw-email-blad" value="">
+  <p id="uw-email-blad" class="komunikat">This field is required.</p>
+  <label for="uw-tresc">Uwagi (wymagane)</label>
+  <textarea id="uw-tresc" name="tresc" required aria-invalid="true" aria-describedby="uw-tresc-blad"></textarea>
+  <p id="uw-tresc-blad" class="komunikat">Please enter at least 20 characters.</p>
+  <button type="submit">Wyślij</button>
+</form>
+</main>
+</body>
+</html>

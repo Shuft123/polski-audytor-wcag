@@ -1,7 +1,7 @@
-"""Deklaracja dostępności w przebiegu skanu (F17 + F18 v1, sprint 2) – krok `worker/kroki/deklaracja.py`,
+"""Deklaracja dostępności w przebiegu skanu (F17 + F18 v1/v2, sprint 2–3) – krok `worker/kroki/deklaracja.py`,
 worker bez brokera i bez sieci."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from audytor.db import Skan, StatusSkanu, wynik_deklaracji_dict
@@ -119,19 +119,27 @@ def test_real_validation_of_saved_result_roundtrip(sesje, ustawienia, udawany_sk
     from audytor.worker.kroki import deklaracja as krok_deklaracji
 
     wzorcowa = (Path(__file__).resolve().parents[1] / "data" / "deklaracje" / "wzorcowa-2-0.html").read_text(
-        encoding="utf-8")
+        encoding="utf-8").replace('href="https://gmina-przykladowa.example.pl/"', f'href="{START}"')   # A6: ta witryna
     strony = {START + "deklaracja-dostepnosci": wzorcowa}
     home = "".join(f'<a href="/s{i}">S{i}</a>' for i in range(6)) + \
         '<footer><a href="/deklaracja-dostepnosci">Deklaracja dostępności</a></footer>'
 
     def sprawdz(url, **kw):
-        return sprawdz_deklaracje(url, html=home, respect_robots=False, delay=0,
+        return sprawdz_deklaracje(url, html=home, respect_robots=False, delay=0, dzis=date(2026, 12, 15),
                                   fetch=lambda u: (200, u, strony[u]) if u in strony else (404, u, ""))
 
     monkeypatch.setattr(krok_deklaracji, "sprawdz_deklaracje", sprawdz)
     skan_id = _skan(sesje)
     _wykonaj(sesje, ustawienia, udawany_skan, skan_id)
     wynik = _deklaracja(sesje, skan_id)
-    assert wynik["walidacja"]["ocena"] == "zgodna"
-    assert wynik["walidacja"]["podsumowanie"]["C"]["blad"] == 0
+    walidacja = wynik["walidacja"]
+    assert walidacja["wersja_walidatora"] == "2"
+    for sekcja in ("B", "C", "D"):
+        assert walidacja["podsumowanie"][sekcja]["blad"] == 0, sekcja
+    wyniki = {s["kod"]: s["wynik"] for s in walidacja["sprawdzenia"]}
+    assert wyniki["A6"] == "ok"
+    # A4: strony deklaracji nie było w skanie, a udawany renderer nie ma przeglądarki – audyt się nie udał,
+    # więc ostrzeżenie (do sprawdzenia ręcznie), a nie błąd i nie przerwany skan.
+    assert wyniki["A4"] == "ostrzezenie"
+    assert walidacja["ocena"] == "z_uwagami"
     assert not any("html" in k for k in wynik["kandydaci"])

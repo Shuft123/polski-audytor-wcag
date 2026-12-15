@@ -63,7 +63,11 @@ METHOD_NONE = "brak"
 STATUS_VERIFIED = "zweryfikowana"      # strona ma a11y-* albo formułę deklaracji
 STATUS_NO_A11Y = "bez_a11y"            # mocny link, strona działa, ale bez a11y-* (np. sklep – PAD)
 STATUS_UNVERIFIED = "niezweryfikowana"  # tryb bez sieci (migawka) – tylko link
+STATUS_DOCUMENT = "dokument"           # mocny link do pliku PDF/DOC zamiast strony HTML (checklista A3)
 STATUS_NONE = "brak"
+
+# Rozszerzenia dokumentów (deklaracja w pliku zamiast na stronie HTML – niezgodne z warunkami technicznymi).
+DOCUMENT_EXTENSIONS: tuple[str, ...] = (".pdf", ".doc", ".docx", ".odt", ".rtf")
 
 _VOID_TAGS = {
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
@@ -125,6 +129,7 @@ class Candidate:
     a11y_ids: list[str] = field(default_factory=list)
     http_status: int | None = None
     error: str | None = None
+    document: bool = False             # pod adresem jest plik PDF/DOC, a nie strona HTML
     html: str | None = field(default=None, repr=False)   # pobrana strona – do walidatora F18, nie do JSON
 
     @property
@@ -364,6 +369,13 @@ def a11y_ids_in(html: str) -> list[str]:
     return sorted(found & WSZYSTKIE_ZNANE_ID)
 
 
+def is_document(url: str, body: str) -> bool:
+    """Czy pod adresem jest dokument (PDF/DOC/ODT), a nie strona HTML – po rozszerzeniu albo początku pliku."""
+    path = urlsplit(url).path.lower()
+    start = body.lstrip()[:5]
+    return path.endswith(DOCUMENT_EXTENSIONS) or start == "%PDF-" or body[:4] == "PK\x03\x04"
+
+
 def looks_like_declaration(html: str) -> bool:
     """Słabszy test dla deklaracji bez identyfikatorów: tytuł + formuła wstępu."""
     text = normalize_text(re.sub(r"<[^>]+>", " ", html))
@@ -542,6 +554,11 @@ def _verify(candidate: Candidate, fetch: Fetcher) -> None:
         return
     if final_url and normalize_url(final_url):
         candidate.url = normalize_url(final_url) or candidate.url
+    if is_document(candidate.url, html):
+        # Pliku nie trzymamy (binarny, do kilku MB) – walidator i tak oceni tylko to, że to dokument (A3).
+        candidate.verified, candidate.document = False, True
+        candidate.reasons.append("dokument (PDF/DOC) zamiast strony HTML")
+        return
     candidate.html = html
     candidate.a11y_ids = a11y_ids_in(html)
     candidate.verified = bool(candidate.a11y_ids) or looks_like_declaration(html)
@@ -553,6 +570,10 @@ def _verify(candidate: Candidate, fetch: Fetcher) -> None:
 
 NO_A11Y_MIN_SCORE = 60         # silny link (tekst „deklaracja dostępności”) do strony bez a11y-*
 NO_A11Y_MIN_SCORE_FOOTER = 45  # albo „Dostępność …” w stopce (sklepy: „Dostępność usług”)
+DOCUMENT_WARNING = (
+    "Deklaracja opublikowana jako dokument (PDF/DOC) – warunki techniczne wymagają strony HTML "
+    "z identyfikatorami a11y-* (checklista A3)."
+)
 NOT_FOUND_WARNING = "Nie znaleziono linku do deklaracji na stronie głównej ani pod typowymi adresami."
 BROWSER_NOTE = "pobrano przeglądarką"
 
@@ -561,6 +582,12 @@ NO_A11Y_WARNING = (
     "U podmiotu prywatnego (sklep) to zwykle informacja o dostępności wg ustawy z 2024 r. (PAD); "
     "u podmiotu publicznego – deklaracja niezgodna z warunkami technicznymi."
 )
+
+
+def _strong_document(candidate: Candidate) -> bool:
+    """Plik PDF/DOC pod mocnym linkiem – deklaracja w złym formacie, a nie przypadkowy dokument."""
+    return (candidate.document and candidate.http_status is not None and candidate.http_status < 400
+            and candidate.score >= NO_A11Y_MIN_SCORE_FOOTER)
 
 
 def _result_from(site_url: str, cands: list[Candidate], meta_url: str | None,
@@ -572,7 +599,9 @@ def _result_from(site_url: str, cands: list[Candidate], meta_url: str | None,
                                  candidates=[], warnings=warnings, status=STATUS_NONE)
     if verified_mode:
         # najpierw zweryfikowani (najwięcej a11y-*), potem reszta wg punktów
-        ranked = sorted(cands, key=lambda c: (not c.verified, -len(c.a11y_ids), -c.score, c.position))
+        # Dokument z mocnym linkiem („Deklaracja dostępności” → plik PDF) wyprzedza strony bez a11y-*.
+        ranked = sorted(cands, key=lambda c: (not c.verified, not _strong_document(c), -len(c.a11y_ids),
+                                              -c.score, c.position))
     else:
         ranked = cands
     best = ranked[0]
@@ -586,6 +615,9 @@ def _result_from(site_url: str, cands: list[Candidate], meta_url: str | None,
         confidence = 0.95 if best.a11y_ids else 0.8
         if not best.a11y_ids:
             warnings.append("Deklaracja bez identyfikatorów a11y-* (niezgodna z warunkami technicznymi).")
+    elif _strong_document(best):
+        found, status, confidence = True, STATUS_DOCUMENT, 0.7
+        warnings.append(DOCUMENT_WARNING)
     elif (best.http_status is not None and best.http_status < 400
           and (best.score >= NO_A11Y_MIN_SCORE or (best.in_footer and best.score >= NO_A11Y_MIN_SCORE_FOOTER))):
         found, status, confidence = True, STATUS_NO_A11Y, 0.6

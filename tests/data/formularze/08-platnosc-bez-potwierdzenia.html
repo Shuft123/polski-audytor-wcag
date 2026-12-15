@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- Formularz płatności online: jedno kliknięcie wysyła płatność – bez podsumowania do sprawdzenia, bez możliwości poprawy i bez potwierdzenia. Oczekiwane: 3.3.4 (AA, zapobieganie błędom przy transakcjach finansowych) – do weryfikacji ręcznej. -->
+<html lang="pl">
+<head><meta charset="utf-8"><title>Opłata za gospodarowanie odpadami – Gmina Przykładowa</title>
+<style>
+  body { font-family: sans-serif; max-width: 40rem; margin: 2rem auto; }
+  label { display: block; margin-top: 1rem; }
+  .blad-pola { border: 2px solid #d00; }
+  .komunikat { color: #a00000; }
+</style></head>
+<body>
+<main>
+<h1>Opłata za gospodarowanie odpadami</h1>
+<form action="/platnosc" method="post">
+  <label for="nr-konta">Numer konta płatnika (wymagane)</label>
+  <input id="nr-konta" name="konto" required inputmode="numeric" autocomplete="off">
+  <label for="kwota">Kwota w zł (wymagane)</label>
+  <input id="kwota" name="kwota" required inputmode="decimal" value="99,00">
+  <button type="submit">Zapłać teraz</button>
+</form>
+</main>
+</body>
+</html>

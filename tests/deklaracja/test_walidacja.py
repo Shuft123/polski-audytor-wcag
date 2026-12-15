@@ -49,7 +49,7 @@ def test_to_dict_is_json_ready():
     json.dumps(dane)
     assert dane["ocena"] == "zgodna" and dane["liczba_bledow"] == 0
     assert dane["wersja_warunkow"].startswith("2.0")
-    assert {s["sekcja"] for s in dane["sprawdzenia"]} == {"A", "B", "C"}
+    assert {s["sekcja"] for s in dane["sprawdzenia"]} == {"A", "B", "C", "D"}
 
 
 def test_missing_required_id_is_error():

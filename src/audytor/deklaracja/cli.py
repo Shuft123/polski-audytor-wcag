@@ -12,7 +12,7 @@ Przykłady:
     # strona główna zawsze renderowana w przeglądarce (domyślnie tylko gdy trzeba)
     python -m audytor.deklaracja https://www.x-kom.pl --render
 
-    # wyszukanie + walidacja znalezionej deklaracji (F18 v1: sekcje B i C checklisty)
+    # wyszukanie + walidacja znalezionej deklaracji (F18 v2: sekcje A, B, C i D checklisty)
     python -m audytor.deklaracja https://www.wasilkow.pl --waliduj
 
     # sama walidacja – bez sieci, na zapisanej stronie deklaracji (migawka crawlera albo plik .html)
@@ -87,9 +87,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--csv", type=Path, help="zapisz podsumowanie (jedna strona = jeden wiersz) do CSV")
     parser.add_argument("--kandydaci", type=int, default=3, help="ilu kandydatów pokazać w JSON (domyślnie 3)")
     parser.add_argument("--waliduj", action="store_true",
-                        help="zwaliduj znalezioną deklarację (F18 v1: identyfikatory a11y-* i śródtytuły)")
+                        help="zwaliduj znalezioną deklarację (F18 v2: identyfikatory, śródtytuły, treść, daty)")
     parser.add_argument("--waliduj-strone", type=Path, nargs="+", default=[], metavar="ŚCIEŻKA",
                         help="tylko walidacja, bez sieci: folder migawki strony deklaracji albo plik .html")
+    parser.add_argument("--adres-witryny", metavar="URL",
+                        help="przy --waliduj-strone: strona, której deklaracja ma dotyczyć (sprawdzenie A6)")
     parser.add_argument("--data", type=date.fromisoformat, metavar="RRRR-MM-DD",
                         help="data, na którą walidować (wymóg corocznego przeglądu); domyślnie dziś")
     return parser
@@ -115,14 +117,16 @@ def _from_snapshot(folder: Path, verify: bool, delay: float, respect_robots: boo
     return find_in_html(html, page_url)
 
 
-def _validate_page(path: Path, dzis: date | None) -> WynikWalidacji:
+def _validate_page(path: Path, dzis: date | None, adres_witryny: str | None = None) -> WynikWalidacji:
     """Walidacja zapisanej strony deklaracji: folder migawki (dom.html + meta.json) albo plik .html."""
     url = None
     if path.is_dir():
         meta = json.loads((path / "meta.json").read_text(encoding="utf-8"))
         url = meta.get("final_url") or meta.get("requested_url")
         path = path / meta.get("files", {}).get("dom", "dom.html")
-    return waliduj_deklaracje(path.read_text(encoding="utf-8"), url, dzis=dzis)
+    if path.suffix.lower() in (".pdf", ".doc", ".docx", ".odt", ".rtf"):
+        return waliduj_deklaracje("", url or path.name, dzis=dzis, dokument=True)
+    return waliduj_deklaracje(path.read_text(encoding="utf-8"), url, dzis=dzis, adres_witryny=adres_witryny)
 
 
 def _print_validation(walidacja: dict, indent: str = "         ") -> None:
@@ -161,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.waliduj_strone:
         wyniki = []
         for path in args.waliduj_strone:
-            wynik = _validate_page(path, args.data).to_dict()
+            wynik = _validate_page(path, args.data, args.adres_witryny).to_dict()
             print(f"[walidacja] {wynik['url'] or path}", file=sys.stderr)
             _print_validation(wynik, indent="  ")
             wyniki.append(wynik)
