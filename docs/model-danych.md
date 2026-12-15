@@ -23,6 +23,7 @@ erDiagram
         jsonb parametry "limity, opcje crawlera"
         jsonb dokumenty "linki do PDF/DOC (sprint 3)"
         jsonb odkrywanie "podsumowanie crawlowania, NULL (sprint 3)"
+        jsonb podsumowanie "podsumowanie witryny F7, NULL do końca skanu (migracja 0004)"
         timestamptz ostatnie_zapytanie "limit tempa między zadaniami, NULL (sprint 3)"
     }
 
@@ -96,7 +97,7 @@ erDiagram
 
 | Tabela | Co przechowuje | Uwagi |
 |---|---|---|
-| `skan` | Jedno zlecenie skanu witryny. | `status` to statusy kolejki z F4. `parametry` – opcje, z jakimi skan uruchomiono (głębokość, limit stron itd.). Sprint 3: `dokumenty` – linki do PDF/DOC… z całej przejrzanej witryny (pod audyt dokumentów), `odkrywanie` – podsumowanie crawlowania (`crawl.json` bez listy stron), `ostatnie_zapytanie` – kiedy ostatnio pytaliśmy witrynę (limit tempa między zadaniami kolejki). |
+| `skan` | Jedno zlecenie skanu witryny. | `status` to statusy kolejki z F4. `parametry` – opcje, z jakimi skan uruchomiono (głębokość, limit stron itd.). Sprint 3: `dokumenty` – linki do PDF/DOC… z całej przejrzanej witryny (pod audyt dokumentów), `odkrywanie` – podsumowanie crawlowania (`crawl.json` bez listy stron), `ostatnie_zapytanie` – kiedy ostatnio pytaliśmy witrynę (limit tempa między zadaniami kolejki). Migracja 0004: `podsumowanie` – podsumowanie witryny (grupy szablonu, F7) zapisane raz na końcu skanu; NULL w trakcie i dla starszych skanów (API liczy je wtedy na bieżąco). |
 | `podstrona` | Jedna podstrona w skanie – odkryta albo już sprawdzona. | Odpowiada plikowi `wynik.json` bez listy problemów. `url` = `final_url` z migawki. `blad` (sprint 2) – podstrony nie udało się sprawdzić (robots.txt, timeout); wtedy nie ma problemów. Sprint 3: `status` (niżej), `glebokosc` i `znaleziono_na` – skąd crawler wziął adres; u odkrytych, jeszcze nie sprawdzonych `sprawdzono` jest puste. |
 | `problem` | Jeden wykryty problem (axe, AI albo heurystyka). | Pola 1:1 z `Problem` z kontraktu (sekcja 2). `klucz` = pole `id` z `wynik.json`. |
 | `wynik_fokusu` | Pełny wynik testu fokusu podstrony (F8, osoba 4). | Sprint 2. 1:1 z podstroną. Problemy z testu są **też** w tabeli `problem` (`zrodlo = "heurystyka"`); tu zostają kroki Tab i podsumowanie – do mapy fokusu w raporcie. |

@@ -97,6 +97,8 @@ class Skan(Base):
     odkrywanie: Mapped[dict[str, Any] | None] = mapped_column()  # podsumowanie crawlowania (crawl.json bez stron)
     # Chwila ostatniego zapytania do witryny – limit tempa między zadaniami kolejki (crawler.tempo.RateLimiter).
     ostatnie_zapytanie: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Migracja 0004 (sprint 3): podsumowanie witryny (grupy szablonu, F7) policzone raz na końcu skanu.
+    podsumowanie: Mapped[dict[str, Any] | None] = mapped_column()
 
     podstrony: Mapped[list[Podstrona]] = relationship(
         back_populates="skan", cascade="all, delete-orphan", order_by="Podstrona.id"

@@ -1,6 +1,6 @@
 # Kolejka skanów wielu podstron (F4) – przygotowanie w sprincie 2, wdrożenie w sprincie 3
 
-Osoby 6 i 1. Ten dokument to **propozycja do uzgodnienia z osobą 1 (crawler)** – decyzje oznaczone ❓.
+Osoby 6 i 1. Sprint 2: propozycja; sprint 3: opis wdrożenia (sekcja niżej).
 
 ## Co jest gotowe po sprincie 2
 
@@ -20,54 +20,61 @@ Ograniczenia obecnego modelu „jeden skan = jedno zadanie”:
   (`acks_late`) albo `blad`.
 - **Brak równoległości.** Jeden worker skanuje jedną witrynę po kolei, a pozostałe czekają na swoją kolej.
 
-## Propozycja na sprint 3
+## Wdrożenie w sprincie 3 (tryb „witryna”)
 
 ```mermaid
 flowchart LR
-    API["POST /skany<br/>tryb: lista | witryna"] --> O["odkryj_podstrony(skan)<br/>SiteCrawler, bez axe"]
-    O -->|"adresy → tabela podstrona<br/>status: oczekuje"| P["paczki po N podstron<br/>skanuj_paczke(skan, adresy)"]
-    P -->|chain: ta sama witryna po kolei| P
-    P --> Z["zakoncz_skan(skan)<br/>kroki skanu (deklaracja), status"]
+    API["POST /skany<br/>tryb: witryna"] --> Z0["audytor.skanuj_strone<br/>(wspólne wejście)"]
+    Z0 --> O["audytor.odkryj_podstrony<br/>crawler + sitemap, bez axe (osoba 1)"]
+    O -->|"podstrony: oczekuje"| P["audytor.skanuj_paczke<br/>do 5 podstron: render + axe + kroki"]
+    P -->|"zostały podstrony"| P
+    P --> Z["audytor.zakoncz_skan<br/>deklaracja, podsumowanie, status"]
 ```
 
-1. **Odkrywanie** to osobne zadanie `odkryj_podstrony`. Uruchamia `SiteCrawler` (osoba 1) z limitami
-   z parametrów skanu i zapisuje listę adresów. Dla trybu „lista” (sprint 2) od razu bierze
-   `lista_podstron`.
-2. **Paczki.** Lista jest dzielona na paczki po N podstron (np. 10), a każda paczka to osobne zadanie
-   z własnym limitem czasu i **ponawianiem**: `autoretry_for=(RenderError, ConnectionError)`,
-   `max_retries=2`, `retry_backoff`. Ponowienie pomija podstrony już zapisane, bo podstrona jest
-   unikalna w skanie (`uq_podstrona_skan_url`).
-3. **Limit tempa między workerami.** Paczki jednej witryny idą łańcuchem (`chain`), czyli po kolei,
-   a limit tempa to wspólny `RateLimiter` (`audytor.crawler.tempo`) z chwilą ostatniego zapytania zapisaną
-   w `skan.ostatnie_zapytanie` (sprint 3) – pauza obowiązuje też między paczkami. Równolegle działają skany różnych witryn.
-   ❓ Alternatywa to wspólny limit w Redisie (`SET host NX PX delay`), który pozwoliłby na
-   równoległość w obrębie witryny, ale to więcej kodu i ryzyko przeciążenia małych serwerów gmin.
-4. **Zakończenie.** `zakoncz_skan` (ostatnie ogniwo łańcucha) uruchamia kroki skanu (deklaracja)
-   i ustawia status. Podstrony z błędem nie psują skanu, tak jak teraz.
-5. **Postęp.** API już pokazuje `planowane_podstrony` i `liczba_podstron`. Po odkrywaniu
-   `planowane_podstrony` = liczba odkrytych adresów.
+Kod: `src/audytor/worker/kolejka.py` (logika w zwykłych funkcjach, zadania Celery tylko je wołają),
+odkrywanie: `src/audytor/worker/odkrywanie.py` (osoba 1), zapis: `audytor.db` (osoba 2).
 
-## Do ustalenia z osobą 1
+1. **Odkrywanie** (`odkryj_podstrony`) ustawia skan `w_trakcie` i woła crawler. Limit czasu:
+   `AUDYTOR_ODKRYWANIE_S` (120 s), a limit zadania Celery jest o 60 s większy. Gdy strona startowa jest
+   niedostępna (404, robots.txt, timeout) – skan `blad` z opisem po polsku i koniec łańcucha.
+2. **Paczki** (`skanuj_paczke`) biorą do 5 następnych podstron (`oczekuje` albo przerwane `w_trakcie`) i sprawdzają je
+   jak tryb listy: render + axe-core + kroki modułów (alt, linki, fokus). Każda podstrona trafia do bazy od razu.
+   Paczka ma 300 s; podstrony, na które zabrakło czasu, wracają do `oczekuje`. Po paczce zadanie samo zleca
+   następną albo `zakoncz_skan` – paczki jednej witryny idą więc po kolei.
+3. **Zakończenie** (`zakoncz_skan`): kroki skanu (deklaracja – zwykle z migawki strony startowej, przeglądarka
+   startuje tylko, gdy krok jej potrzebuje), **podsumowanie witryny zapisane raz** w `skan.podsumowanie`
+   (migracja 0004; API liczy je na bieżąco tylko w trakcie skanu) i status: `zakonczony`, gdy choć jedna
+   podstrona sprawdzona, inaczej `blad`.
 
-- ❓ **Jedno czy dwa przejścia?** Crawler ma hak `on_page(opened, strona)`, więc axe i kroki mogłyby
-  działać już podczas crawlowania (jedno wczytanie strony zamiast dwóch). Propozycja: w sprincie 3
-  dwa przejścia (odkrywanie, potem skan paczek), bo to prostsze, daje paczki z ponawianiem i postęp
-  z góry znany. Jedno przejście wrócić rozważyć jako optymalizację.
-- ✅ **Format listy (sprint 3, osoba 2).** Oba: `crawl.json` w folderze skanu do diagnostyki, a w bazie
-  odkryte adresy jako podstrony ze statusem `oczekuje` – migracja 0003 i funkcje `zapisz_odkrywanie`,
-  `podstrony_do_sprawdzenia`, `oznacz_w_trakcie`, `zapisz_podstrone` ([model-danych.md](model-danych.md)).
-  API już liczy postęp tylko ze sprawdzonych podstron i pokazuje `status` w `/podstrony`.
-- ❓ **Limity domyślne** dla trybu „witryna”: głębokość 2, do 100 podstron? Twarde limity: 500
-  stron w crawlerze i 50 w obecnej liście.
-- ❓ Czy strona startowa przekierowująca na inną witrynę (np. `gmina.pl` → `bip.gmina.pl`) zmienia
-  `url_startowy` skanu? Crawler już to obsługuje, a API powinno pokazać to w `uwagi`.
+Odporność (DoD sprintu 3):
 
-## Szacunek pracy (sprint 3)
-
-| Zadanie | Kto |
+| Sytuacja | Co się dzieje |
 |---|---|
-| Zadania `odkryj_podstrony`, `skanuj_paczke`, `zakoncz_skan` + łańcuch, ponawianie | osoba 6 |
-| Tryb „witryna” w `POST /skany` (`glebokosc`, `max_podstron`) | osoba 6 |
-| Migracja 0003: `podstrona.status`, zapis odkrytych adresów | osoby 2, 6 |
-| Adapter `SiteCrawler` → lista adresów bez migawek (szybkie odkrywanie) | osoba 1 |
-| Testy: paczki, ponawianie, idempotencja zapisu | osoby 1, 6 |
+| Podstrona: timeout, robots.txt, wyjątek axe | podstrona `blad` z opisem, paczka idzie dalej |
+| Podstrona zwraca HTTP ≥ 400 (np. 500 serwera, 404) | podstrona `blad` („Strona zwróciła błąd HTTP 500”), bez problemów axe ze strony błędu (uwaga z PR #46) – także w trybie listy |
+| Cała paczka (przeglądarka nie wstała, baza chwilowo niedostępna, limit czasu zadania) | ponowienie po 15 s i 30 s; po 2 nieudanych ponowieniach podstrony paczki dostają `blad`, łańcuch idzie dalej |
+| Padnięty worker | `acks_late` – zadanie wraca do kolejki, podstrony `w_trakcie` są brane jeszcze raz |
+| To samo zadanie dostarczone drugi raz | każde zadanie sprawdza status skanu – po zakończeniu nic nie robi |
+
+**Limit tempa.** Jeden `RateLimiter` na zadanie, a chwila ostatniego zapytania przechodzi między zadaniami przez
+`skan.ostatnie_zapytanie` – pauza obowiązuje też między odkrywaniem a pierwszą paczką i między paczkami. Gdy
+strona startowa przekierowała na inną witrynę (np. `gmina.pl` → `bip.gmina.pl`), pauza liczy się dla hosta
+z `skan.odkrywanie["site_url"]` (uwaga z PR #44). Równolegle działają skany różnych witryn.
+
+**Postęp w API.** `GET /skany/{id}`: `etap` (`odkrywanie` → `skanowanie` → `zakonczenie` → `koniec`),
+`planowane_podstrony` = odkryte, `liczba_podstron` = sprawdzone, `dokumenty` (PDF/DOC z witryny), `uwagi`
+(przekierowanie startowej, limit czasu odkrywania, adresy zablokowane w robots.txt). `GET /skany/{id}/podstrony`
+pokazuje `status` każdej podstrony.
+
+## Decyzje (uzgodnione z osobą 1)
+
+- ✅ **Dwa przejścia** – odkrywanie, potem skan paczek (prostsze, ponawianie, postęp znany z góry). Jedno przejście
+  (axe w haku `on_page` crawlera) – możliwa optymalizacja później.
+- ✅ **Format listy** – `crawl.json` w folderze skanu do diagnostyki, w bazie podstrony `oczekuje`
+  (migracja 0003, [model-danych.md](model-danych.md)).
+- ✅ **Limity** – `glebokosc` 0–5 (domyślnie 2), `max_podstron` 1–50 (domyślnie 20, licząc startową).
+- ✅ **Przekierowanie startowej na inną witrynę** – skan sprawdza witrynę docelową, `url_startowy` się nie zmienia,
+  a API pokazuje to w `uwagi`.
+- ✅ **Tryb „lista”** zostaje jednym zadaniem (`wykonaj_skan`) – bez zmian dla klientów ze sprintu 2.
+- ❓ Wspólny limit tempa w Redisie (równoległe paczki jednej witryny) – nie w tym sprincie; łańcuch po kolei
+  oszczędza małe serwery gmin.
