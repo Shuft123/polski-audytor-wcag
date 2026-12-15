@@ -13,7 +13,9 @@ WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
 # libatomic1 – wymagany przez Node.js wbudowany w Playwrighta (brak w obrazie slim).
+# Pango + fonty DejaVu – raport PDF (WeasyPrint) z polskimi znakami.
 RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+       libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core \
     && pip install ".[ai]" \
     && python -m playwright install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/*

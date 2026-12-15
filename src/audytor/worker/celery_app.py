@@ -12,12 +12,16 @@ from celery import Celery
 
 from audytor.ustawienia import Ustawienia
 
-ZADANIE_SKANU = "audytor.skanuj_strone"
+ZADANIE_SKANU = "audytor.skanuj_strone"          # tryb „lista” – cały skan w jednym zadaniu
+# Tryb „witryna” – kolejka paczek (docs/kolejka.md): odkrywanie -> paczki podstron -> zakończenie skanu.
+ZADANIE_ODKRYWANIA = "audytor.odkryj_podstrony"
+ZADANIE_PACZKI = "audytor.skanuj_paczke"
+ZADANIE_ZAKONCZENIA = "audytor.zakoncz_skan"
 
 
 def utworz_celery(ustawienia: Ustawienia | None = None) -> Celery:
     ustawienia = ustawienia or Ustawienia.ze_srodowiska()
-    app = Celery("audytor", broker=ustawienia.redis_url, include=["audytor.worker.zadania"])
+    app = Celery("audytor", broker=ustawienia.redis_url, include=["audytor.worker.zadania", "audytor.worker.kolejka"])
     app.conf.update(
         task_serializer="json",
         accept_content=["json"],

@@ -8,6 +8,7 @@
 | AUDYTOR_PRZEGLADARKA    | (puste = Chromium Playwrighta)| "chrome" / "msedge" – przeglądarka z systemu     |
 | AUDYTOR_TIMEOUT_S       | 30                            | limit wczytania strony w sekundach               |
 | AUDYTOR_OPOZNIENIE_S    | 1                             | pauza między podstronami tej samej witryny (s)   |
+| AUDYTOR_ODKRYWANIE_S    | 120                           | limit czasu odkrywania podstron (tryb „witryna”) |
 
 Lokalnie można je wpisać do pliku `.env` (wzór: `.env.example`) – docker-compose czyta go sam.
 """
@@ -27,6 +28,7 @@ class Ustawienia:
     przegladarka: str | None = None
     timeout_s: float = 30.0
     opoznienie_s: float = 1.0
+    odkrywanie_s: float = 120.0
 
     @classmethod
     def ze_srodowiska(cls) -> Ustawienia:
@@ -38,4 +40,5 @@ class Ustawienia:
             przegladarka=env.get("AUDYTOR_PRZEGLADARKA") or None,
             timeout_s=float(env.get("AUDYTOR_TIMEOUT_S") or cls.timeout_s),
             opoznienie_s=float(env.get("AUDYTOR_OPOZNIENIE_S") or cls.opoznienie_s),
+            odkrywanie_s=float(env.get("AUDYTOR_ODKRYWANIE_S") or cls.odkrywanie_s),
         )

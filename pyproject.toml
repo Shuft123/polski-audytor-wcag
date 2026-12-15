@@ -19,6 +19,8 @@ dependencies = [
     "celery[redis]>=5.4",         # kolejka skanów (F4)
     "truststore>=0.9",  # SSL przez magazyn certyfikatów systemu (niepełne łańcuchy na stronach urzędów)
     "pillow>=10",
+    "jinja2>=3.1",                # szablon raportu
+    "weasyprint>=63",             # raport PDF (PDF/UA-1); w Dockerfile biblioteki Pango
 ]
 
 [project.optional-dependencies]
@@ -26,6 +28,7 @@ dev = [
     "pytest>=8",
     "httpx2>=2.0",                # TestClient FastAPI (starlette)
     "ruff>=0.6",
+    "pypdf>=4",                   # testy raportu PDF (struktura PDF/UA)
 ]
 ai = [
     "openai>=1.40",               # klient API zgodnego z OpenAI (Ollama, PLGrid, model komercyjny) – F9, F16
@@ -43,6 +46,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "audytor.axe" = ["locales/*.json"]
+"audytor.raport" = ["szablony/*.html"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

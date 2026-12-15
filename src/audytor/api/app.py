@@ -101,6 +101,19 @@ def _sciezka_mapy(ustawienia: Ustawienia, p: Podstrona) -> str | None:
     return f"/skany/{p.skan_id}/podstrony/{p.id}/mapa-fokusu" if _mapa_fokusu(ustawienia, p) else None
 
 
+def _wyniki(ustawienia: Ustawienia, skan: Skan) -> WynikiSkanu:
+    podstrony = []
+    for p in skan.podstrony:
+        if p.sprawdzono is None:      # odkryta, jeszcze nie sprawdzona (kolejka) – w /podstrony ze statusem
+            continue
+        dane = wynik_podstrony(p).to_dict()
+        dane.update(id=p.id, fokus=wynik_fokusu_dict(p), zrzut=_sciezka_zrzutu(ustawienia, p))
+        podstrony.append(dane)
+    # Podsumowanie jest zapisywane raz na końcu skanu; w trakcie (i dla starych skanów) – liczone na bieżąco.
+    return WynikiSkanu(skan=SkanOut.z_bazy(skan), podstrony=podstrony, deklaracja=wynik_deklaracji_dict(skan),
+                       podsumowanie=skan.podsumowanie or podsumowanie_witryny(skan))
+
+
 def _kolejka_celery(ustawienia: Ustawienia) -> tuple[Kolejka, SprawdzKolejke]:
     import redis
 
@@ -220,17 +233,27 @@ def create_app(
 
         Lista podstron rośnie w trakcie skanu; `deklaracja` pojawia się po jego zakończeniu.
         """
-        ust = request.app.state.ustawienia
+        return _wyniki(request.app.state.ustawienia, _pobierz_skan(s, skan_id))
+
+    @app.get("/skany/{skan_id}/raport.pdf", tags=["skany"], response_class=Response,
+             responses={200: {"content": {"application/pdf": {}}, "description": "Raport PDF (PDF/UA-1)"},
+                        404: {"description": "Nie ma takiego skanu"},
+                        409: {"description": "Skan jeszcze trwa – raport po zakończeniu"},
+                        503: {"description": "Generator PDF niedostępny (brak WeasyPrint / Pango)"}})
+    def raport_skanu(skan_id: int, request: Request, s: SesjaDep):
+        """Raport PDF z wyników skanu (te same dane co `/wyniki`) – szkielet, sprint 3."""
         skan = _pobierz_skan(s, skan_id)
-        podstrony = []
-        for p in skan.podstrony:
-            if p.sprawdzono is None:      # odkryta, jeszcze nie sprawdzona (kolejka) – w /podstrony ze statusem
-                continue
-            dane = wynik_podstrony(p).to_dict()
-            dane.update(id=p.id, fokus=wynik_fokusu_dict(p), zrzut=_sciezka_zrzutu(ust, p))
-            podstrony.append(dane)
-        return WynikiSkanu(skan=SkanOut.z_bazy(skan), podstrony=podstrony, deklaracja=wynik_deklaracji_dict(skan),
-                           podsumowanie=podsumowanie_witryny(skan))
+        if skan.status in (StatusSkanu.OCZEKUJE, StatusSkanu.W_TRAKCIE):
+            raise HTTPException(status.HTTP_409_CONFLICT, f"Skan #{skan_id} jeszcze trwa (status {skan.status.value})")
+        wyniki = _wyniki(request.app.state.ustawienia, skan).model_dump(mode="json")
+        try:
+            from audytor.raport import raport_pdf
+            pdf = raport_pdf(wyniki)
+        except (ImportError, OSError) as exc:      # brak WeasyPrint albo bibliotek Pango
+            log.exception("Raport PDF niedostępny")
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, f"Generator PDF niedostępny: {exc}") from exc
+        return Response(pdf, media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="raport-skan-{skan_id}.pdf"'})
 
     @app.get("/skany/{skan_id}/podstrony/{podstrona_id}/zrzut", tags=["zrzuty"], response_class=FileResponse,
              responses={200: {"content": {"image/jpeg": {}, "image/png": {}}},

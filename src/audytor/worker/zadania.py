@@ -16,7 +16,7 @@ Po axe-core każdej podstrony worker uruchamia kroki modułów (alt, fokus), a n
 (deklaracja) – punkty podpięcia w `audytor.worker.kroki`, każdy moduł w osobnym pliku.
 
 Migawki i wynik.json lądują w `AUDYTOR_WYNIKI_DIR/skan-<id>/<podstrona>/`, wyniki także w bazie.
-Pełna kolejka z ponawianiem (F4) – sprint 3.
+Tryb „witryna” (odkrywanie podstron + paczki z ponawianiem, sprint 3) – `audytor.worker.kolejka`.
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ from audytor.db import (
     Skan,
     StatusSkanu,
     otworz_baze,
+    podsumowanie_witryny,
     zapisz_podstrone,
     zapisz_wynik_deklaracji,
     zapisz_wynik_fokusu,
@@ -86,6 +87,15 @@ def _opis_wyjatku(exc: BaseException) -> str:
 
 def _nieudana(url: str, opis: str) -> WynikStrony:
     return WynikStrony(url=url, requested_url=url, sprawdzono=teraz_utc(), blad=opis)
+
+
+def oznacz_blad_http(wynik: WynikStrony) -> WynikStrony:
+    """Strona z kodem HTTP >= 400 (np. 500 serwera gminy, 404) to podstrona NIE sprawdzona: axe-core oceniał
+    stronę błędu, a nie właściwą treść. Zapisujemy ją z `blad`, bez problemów (uwaga z PR #46)."""
+    if wynik.blad is None and wynik.http_status is not None and wynik.http_status >= 400:
+        wynik.blad = f"Strona zwróciła błąd HTTP {wynik.http_status} – wyniki pominięte"
+        wynik.problemy = []
+    return wynik
 
 
 def _utc(czas: datetime) -> datetime:
@@ -190,6 +200,7 @@ def wykonaj_skan(
                         wynik = _nieudana(url, _opis_wyjatku(exc))
                     finally:
                         limiter.visited(url)
+                    oznacz_blad_http(wynik)
 
                 if wynik.url in zapisane:
                     log.info("Skan #%s: %s to ta sama strona co już sprawdzona (%s)", skan_id, url, wynik.url)
@@ -243,6 +254,7 @@ def wykonaj_skan(
         if ctx_skanu is not None and ctx_skanu.deklaracja is not None:
             zapisz_wynik_deklaracji(sesja, skan, ctx_skanu.deklaracja, sprawdzono=ctx_skanu.deklaracja_sprawdzono)
         _zapamietaj_zapytanie(skan, limiter, url_startowy)
+        skan.podsumowanie = podsumowanie_witryny(skan)    # raz na końcu – API nie liczy go przy każdym GET
         skan.status = StatusSkanu.ZAKONCZONY
         skan.zakonczono = _teraz()
         sesja.commit()
@@ -258,6 +270,15 @@ def _sesje(db_url: str) -> sessionmaker[Session]:
 
 @app.task(name=ZADANIE_SKANU)
 def skanuj_strone_zadanie(skan_id: int) -> str | None:
+    """Wejście do kolejki dla każdego skanu z API. Tryb „witryna” idzie łańcuchem zadań z `kolejka.py`."""
     ustawienia = Ustawienia.ze_srodowiska()
-    status = wykonaj_skan(_sesje(ustawienia.db_url), skan_id, ustawienia)
+    sesje = _sesje(ustawienia.db_url)
+    with sesje() as sesja:
+        skan = sesja.get(Skan, skan_id)
+        witryna = skan is not None and (skan.parametry or {}).get("tryb") == "witryna"
+    if witryna:
+        from .kolejka import zlec_skan_witryny
+        zlec_skan_witryny(skan_id)
+        return "odkrywanie"
+    status = wykonaj_skan(sesje, skan_id, ustawienia)
     return status.value if status else None
