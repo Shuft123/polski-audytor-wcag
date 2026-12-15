@@ -17,8 +17,11 @@ function pokazSprint(nr) {
   document.querySelectorAll("[data-sprint]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.sprint) === nr)));
   $("#widok-s1").hidden = nr !== 1;
   $("#widok-s2").hidden = nr !== 2;
+  if ($("#widok-s3")) $("#widok-s3").hidden = nr !== 3;
   ustawStatus("");
-  if (nr === 1) pokaz(aktywna); else pokaz2(aktywna2);
+  if (nr === 1) pokaz(aktywna);
+  else if (nr === 2) pokaz2(aktywna2);
+  else window.pokaz3?.();
 }
 document.querySelectorAll("[data-sprint]").forEach((b) => b.addEventListener("click", () => pokazSprint(Number(b.dataset.sprint))));
 
@@ -491,4 +494,4 @@ async function skanPrzezApi(url) {
   }
 }
 
-pokazSprint(2);
+if (!$("#widok-s3")) pokazSprint(2);       // ze stroną sprintu 3 widok wybiera sprint3.js

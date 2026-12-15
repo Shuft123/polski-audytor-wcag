@@ -1,4 +1,4 @@
-"""Strona pokazowa sprintów 1 i 2 – narzędzie do prezentacji, NIE część audytora (to nie dashboard F23).
+"""Strona pokazowa sprintów 1–3 – narzędzie do prezentacji, NIE część audytora (to nie dashboard F23).
 
 Uruchomienie (w głównym folderze repozytorium, z zainstalowanym projektem):
     python scripts/demo_strona/serwer.py            # otwiera http://localhost:8050 w przeglądarce
@@ -39,12 +39,13 @@ from audytor.crawler.snapshot import save_snapshot, slug_for_url  # noqa: E402
 
 sys.path.insert(0, str(KATALOG))
 import sprint2  # noqa: E402 – zakładki sprintu 2 (ten sam folder)
+import sprint3  # noqa: E402 – zakładki sprintu 3
 
 WYNIKI = REPO / "demo-wyniki"
 PLIK_ALT = REPO / "docs" / "wyniki" / "alt_wyniki_v3.csv"
 ADRES_BACKENDU = "http://localhost:8000"
 
-app = FastAPI(title="Polski audytor WCAG – pokaz sprintów 1 i 2", docs_url=None, redoc_url=None)
+app = FastAPI(title="Polski audytor WCAG – pokaz sprintów 1–3", docs_url=None, redoc_url=None)
 _blokada = threading.Lock()   # jedna akcja naraz – jedna przeglądarka, przewidywalne czasy
 _kanal: str | None = None      # None = Chromium z Playwrighta; "msedge" po nieudanym starcie
 
@@ -172,6 +173,11 @@ def skrypt_sprintu2() -> FileResponse:
     return FileResponse(KATALOG / "sprint2.js", media_type="text/javascript; charset=utf-8")
 
 
+@app.get("/sprint3.js")
+def skrypt_sprintu3() -> FileResponse:
+    return FileResponse(KATALOG / "sprint3.js", media_type="text/javascript; charset=utf-8")
+
+
 @app.post("/api/migawka")
 def api_migawka(z: Zadanie) -> dict[str, Any]:
     return _wykonaj(_migawka, z.url)
@@ -231,11 +237,12 @@ def api_backend() -> dict[str, Any]:
 
 WYNIKI.mkdir(exist_ok=True)
 sprint2.konfiguruj(app, renderer=_renderer, blokada=_blokada, wyniki=WYNIKI, link=_link, kanal=lambda: _kanal)
+sprint3.konfiguruj(app, backend=sprint2.BACKEND, link=_link)
 app.mount("/pliki", StaticFiles(directory=WYNIKI), name="pliki")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Strona pokazowa sprintów 1 i 2 (http://localhost:8050).")
+    parser = argparse.ArgumentParser(description="Strona pokazowa sprintów 1–3 (http://localhost:8050).")
     parser.add_argument("--port", type=int, default=8050)
     parser.add_argument("--bez-przegladarki", action="store_true", help="nie otwieraj strony automatycznie")
     args = parser.parse_args()
