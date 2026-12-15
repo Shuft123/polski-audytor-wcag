@@ -463,6 +463,10 @@ def api_przyklad(nr: int) -> dict[str, Any]:
 
 # --- osoba 6: prawdziwe API + worker w tym procesie (SQLite, wątek zamiast Celery) --------
 
+# Baza i ustawienia wbudowanego API – czyta je też strona sprintu 3 (sprint3.py: odkrywanie, crawl.json).
+BACKEND: dict[str, Any] = {}
+
+
 def _backend_w_procesie(folder: Path) -> FastAPI:
     from audytor.api.app import create_app
     from audytor.db import otworz_baze
@@ -474,6 +478,7 @@ def _backend_w_procesie(folder: Path) -> FastAPI:
     folder.mkdir(parents=True, exist_ok=True)
     ustawienia = Ustawienia(db_url=f"sqlite:///{(folder / 'audytor.db').as_posix()}", wyniki_dir=folder / "wyniki")
     sesje = otworz_baze(ustawienia.db_url)
+    BACKEND.update(sesje=sesje, ustawienia=ustawienia)
 
     def renderer_workera(_ustawienia: Ustawienia) -> Renderer:
         return _w.renderer()          # już uruchomiony; `with` go tylko zamknie na końcu
@@ -482,7 +487,15 @@ def _backend_w_procesie(folder: Path) -> FastAPI:
         def praca() -> None:
             _w.blokada.acquire()      # czeka, aż skończy się inna akcja pokazu
             try:
-                wykonaj_skan(sesje, skan_id, ustawienia, renderer=renderer_workera)
+                with sesje() as sesja:
+                    from audytor.db import Skan
+
+                    skan = sesja.get(Skan, skan_id)
+                    witryna = skan is not None and (skan.parametry or {}).get("tryb") == "witryna"
+                if witryna:
+                    _skan_witryny(sesje, skan_id, ustawienia, renderer_workera)
+                else:
+                    wykonaj_skan(sesje, skan_id, ustawienia, renderer=renderer_workera)
             except Exception:  # noqa: BLE001 – worker sam zapisuje status „blad”
                 traceback.print_exc()
             finally:
@@ -492,3 +505,23 @@ def _backend_w_procesie(folder: Path) -> FastAPI:
 
     return create_app(ustawienia, sesje=sesje, kolejka=kolejka, sprawdz_kolejke=lambda: True)
 
+
+def _skan_witryny(sesje, skan_id: int, ustawienia, renderer_workera) -> None:
+    """Tryb „witryna” (sprint 3) tak jak łańcuch zadań Celery z worker/kolejka.py, tylko po kolei w wątku:
+    odkrywanie podstron (osoba 1) -> paczki podstron -> zakończenie skanu (deklaracja, podsumowanie witryny)."""
+    from audytor.crawler.render import discovery_options
+    from audytor.worker.kolejka import skanuj_paczke, wykonaj_odkrywanie, zakoncz_skan
+    from audytor.worker.odkrywanie import odkryj_podstrony
+
+    def renderer_odkrywania(u) -> Renderer:
+        r = _w.renderer()             # ta sama przeglądarka co reszta pokazu, ustawienia szybkiego odkrywania
+        r.options = discovery_options(timeout_ms=r.options.timeout_ms, channel=r.options.channel,
+                                      respect_robots=r.options.respect_robots)
+        return r
+
+    if not wykonaj_odkrywanie(sesje, skan_id, ustawienia,
+                              odkryj=lambda s, i, u: odkryj_podstrony(s, i, u, renderer=renderer_odkrywania)):
+        return
+    while skanuj_paczke(sesje, skan_id, ustawienia, renderer=renderer_workera):
+        pass
+    zakoncz_skan(sesje, skan_id, ustawienia, renderer=renderer_workera)

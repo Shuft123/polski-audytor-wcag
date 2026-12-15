@@ -90,6 +90,11 @@
             max-height: 180px; overflow: auto; white-space: pre-wrap; margin: 8px 0; }
   .miniatura { width: 120px; max-height: 90px; object-fit: cover; object-position: top; border: 1px solid var(--linia); border-radius: 4px; display: block; }
   .miniatura-obrazu { max-width: 110px; max-height: 80px; display: block; background: #fafbfc; }
+  .pusty { color: var(--szary); font-style: italic; }
+  .etapy { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 8px 0; }
+  .etapy li { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--linia); font-size: .9rem; }
+  .etapy li[aria-current=step] { background: var(--akcent); color: #fff; border-color: var(--akcent); }
+  .etapy li.zrobiony { background: var(--ok-tlo); }
   .sekcja { border-top: 1px solid var(--linia); margin-top: 18px; padding-top: 12px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
@@ -129,7 +134,8 @@
   <div class="sprinty" role="group" aria-label="Wybór sprintu">
     <strong>Pokaż:</strong>
     <button type="button" class="lekki" data-sprint="1" aria-pressed="false">Sprint 1</button>
-    <button type="button" class="lekki" data-sprint="2" aria-pressed="true">Sprint 2</button>
+    <button type="button" class="lekki" data-sprint="2" aria-pressed="false">Sprint 2</button>
+    <button type="button" class="lekki" data-sprint="3" aria-pressed="true">Sprint 3</button>
   </div>
 
   <div id="widok-s1" hidden>
@@ -178,7 +184,7 @@
   </section>
   </div>
 
-  <div id="widok-s2">
+  <div id="widok-s2" hidden>
   <div role="tablist" id="zakladki-s2" aria-label="Co zrobiliśmy w sprincie 2">
     <button role="tab" id="tab2-crawl" aria-controls="panel2-crawl" aria-selected="true">Crawling witryny<span class="kto">osoba 1</span></button>
     <button role="tab" id="tab2-lista" aria-controls="panel2-lista" aria-selected="false" tabindex="-1">Skan wielu podstron<span class="kto">osoba 2</span></button>
@@ -276,6 +282,82 @@
     <div id="wynik2-backend"></div>
   </section>
   </div>
+
+  <div id="widok-s3" hidden>
+  <section class="karta" aria-labelledby="s3-naglowek">
+    <h2 id="s3-naglowek">Skan całej witryny – tryb „witryna”</h2>
+    <p class="opis">Sprint 3 łączy moduły w jeden przebieg: podajesz adres, a system sam odkrywa podstrony, skanuje je
+      w paczkach w tle (axe-core, alty, cele linków, fokus) i na końcu sprawdza deklarację dostępności. To prawdziwe API
+      i prawdziwa kolejka – tu bez Dockera (SQLite, wątek zamiast Celery). Zakładki niżej pokazują z tego samego skanu
+      część każdej osoby.</p>
+    <div class="opcje">
+      <label>Głębokość: <input type="number" id="s3-glebokosc" min="0" max="5" value="2"></label>
+      <label>Najwyżej podstron: <input type="number" id="s3-max" min="1" max="50" value="8"></label>
+      <span>Pomiń kroki:</span>
+      <label><input type="checkbox" value="fokus" class="s3-pomin"> fokus</label>
+      <label><input type="checkbox" value="deklaracja" class="s3-pomin"> deklaracja</label>
+      <label><input type="checkbox" value="linki" class="s3-pomin"> linki</label>
+    </div>
+    <p class="opis" id="s3-witryny">Lokalne witryny gmin (osoba 5, bez internetu): <em>wczytuję…</em></p>
+    <div id="s3-postep" aria-live="polite"></div>
+  </section>
+
+  <div role="tablist" id="zakladki-s3" aria-label="Co zrobiliśmy w sprincie 3">
+    <button role="tab" id="tab3-odkrywanie" aria-controls="panel3-odkrywanie" aria-selected="true">Odkrywanie podstron<span class="kto">osoba 1</span></button>
+    <button role="tab" id="tab3-szablon" aria-controls="panel3-szablon" aria-selected="false" tabindex="-1">Problemy z szablonu<span class="kto">osoba 2</span></button>
+    <button role="tab" id="tab3-ai" aria-controls="panel3-ai" aria-selected="false" tabindex="-1">Alty i cele linków<span class="kto">osoba 3</span></button>
+    <button role="tab" id="tab3-fokus" aria-controls="panel3-fokus" aria-selected="false" tabindex="-1">Fokus w witrynie, wizja<span class="kto">osoba 4</span></button>
+    <button role="tab" id="tab3-deklaracja" aria-controls="panel3-deklaracja" aria-selected="false" tabindex="-1">Walidator deklaracji v2<span class="kto">osoba 5</span></button>
+    <button role="tab" id="tab3-kolejka" aria-controls="panel3-kolejka" aria-selected="false" tabindex="-1">Kolejka, API, raport<span class="kto">osoba 6</span></button>
+  </div>
+
+  <section role="tabpanel" id="panel3-odkrywanie" aria-labelledby="tab3-odkrywanie" class="karta">
+    <p class="opis">Pierwszy krok skanu: crawler w trybie szybkim (bez obrazków, czcionek, przewijania i migawek)
+      zbiera linki i dokłada adresy z mapy witryny (<code>sitemap.xml</code>). Wczytuje tylko tyle stron, ile trzeba,
+      żeby znać limit podstron – resztę bierze z linków bez otwierania, bo skan i tak otworzy każdą podstronę.
+      Wynik trafia do bazy (podstrony „oczekuje”) i do <code>crawl.json</code>.</p>
+    <div id="wynik3-odkrywanie" class="pusty">Uruchom skan witryny – wyniki pojawią się tutaj.</div>
+  </section>
+
+  <section role="tabpanel" id="panel3-szablon" aria-labelledby="tab3-szablon" class="karta" hidden>
+    <p class="opis">Ten sam błąd w nagłówku, menu albo stopce powtarza się na każdej podstronie. Podsumowanie witryny
+      łączy takie wystąpienia w jedną pozycję „na X z Y podstron” – raport ma mniej pozycji, a widać, co poprawić raz
+      w szablonie. Do tego status każdej podstrony w bazie (migracja 0003) i wspólny limit tempa crawlera i skanu.</p>
+    <div id="wynik3-szablon" class="pusty">Uruchom skan witryny – wyniki pojawią się tutaj.</div>
+  </section>
+
+  <section role="tabpanel" id="panel3-ai" aria-labelledby="tab3-ai" class="karta" hidden>
+    <p class="opis">Ocena tekstów alternatywnych obrazów i celów linków („więcej”, „kliknij tutaj”) jako kroki skanu
+      na każdej podstronie – tu na samych regułach (jak w CI), z poziomem pewności. Model językowy włącza parametr
+      <code>"alt_model": true</code>, a ocena zapamiętana w cache nie jest liczona drugi raz. Ogólny link z kontekstem
+      (np. „Więcej” po zdaniu o wydarzeniu) rozstrzyga dopiero model – same reguły go nie zgłaszają.</p>
+    <div id="wynik3-ai" class="pusty">Uruchom skan witryny – wyniki pojawią się tutaj.</div>
+    <div class="sekcja" id="zapisane3-ai"></div>
+  </section>
+
+  <section role="tabpanel" id="panel3-fokus" aria-labelledby="tab3-fokus" class="karta" hidden>
+    <p class="opis">Test fokusu w całej witrynie: strona startowa i tylko podstrony o innym szablonie (artykuł, formularz,
+      galeria – nie dziesiąty artykuł z rzędu), a na podstronie bez elementów już zbadanych (to samo menu). Do tego
+      model wizyjny sprawdza, czy alt pasuje do obrazu – wyniki z serwera z modelem niżej.</p>
+    <div id="wynik3-fokus" class="pusty">Uruchom skan witryny – wyniki pojawią się tutaj.</div>
+    <div class="sekcja" id="zapisane3-wizja"></div>
+  </section>
+
+  <section role="tabpanel" id="panel3-deklaracja" aria-labelledby="tab3-deklaracja" class="karta" hidden>
+    <p class="opis">Walidator deklaracji v2: wszystkie wymogi z checklisty, aktualność dat, deklaracje w BIP (inna
+      domena) i w PDF. Wynik ze skanu witryny, a niżej zbiór formularzy testowych przygotowany pod ocenę komunikatów
+      błędów w sprincie 4 i lokalne witryny gmin do testów bez internetu.</p>
+    <div id="wynik3-deklaracja" class="pusty">Uruchom skan witryny – wyniki pojawią się tutaj.</div>
+    <div class="sekcja" id="zapisane3-formularze"></div>
+  </section>
+
+  <section role="tabpanel" id="panel3-kolejka" aria-labelledby="tab3-kolejka" class="karta" hidden>
+    <p class="opis">Kolejka trybu „witryna”: odkrywanie → paczki po 5 podstron z ponawianiem → zakończenie skanu
+      (deklaracja, podsumowanie witryny). Postęp i etap widać w API na bieżąco, a po skanie raport PDF (szkielet,
+      PDF/UA-1). <a href="/backend/docs" target="_blank" rel="noopener">Dokumentacja API (Swagger)</a></p>
+    <div id="wynik3-kolejka" class="pusty">Uruchom skan witryny – wyniki pojawią się tutaj.</div>
+  </section>
+  </div>
 </main>
 
 <script>
@@ -322,6 +404,7 @@ function ustawStatus(html, laduje) {
 }
 
 async function uruchom() {
+  if (window.sprint === 3) return uruchomS3();
   if (window.sprint === 2) return uruchomS2();
   if (trwa) return;
   const nazwa = aktywna;
@@ -560,5 +643,6 @@ $("#backend-odswiez").addEventListener("click", sprawdzBackend);
 sprawdzBackend();
 </script>
 <script src="/sprint2.js"></script>
+<script src="/sprint3.js"></script>
 </body>
 </html>
